@@ -140,7 +140,7 @@
     - `.venv\Scripts\pytest.exe tests/security/test_auth_sessions.py -q` passes (`HTTP 5xx = 0`).
     - Verify concurrent refresh race (10 parallel calls with `R1`) yields 1 success + family revoked on reuse; verify cross-app `aud` & admin-vs-user JWT rejected; verify CSRF mismatch returns `403`; verify OTP verify race yields exactly 1 success.
 
-- [ ] **T-2.3 — Administration Backend (`core` 13 ops) & Operations Module (`ops` 5 ops)**
+- [x] **T-2.3 — Administration Backend (`core` 13 ops) & Operations Module (`ops` 5 ops)**
   - **Stages:** `STAGE 13` (core/ops subset), `STAGE 18` (ops health/metrics endpoints)
   - **Prerequisites:** `T-2.2`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)
