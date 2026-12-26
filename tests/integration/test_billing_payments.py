@@ -1002,7 +1002,9 @@ def test_alembic_0008_billing_single_head_and_roundtrip(tmp_path: Path) -> None:
     cfg = AlembicConfig(str(ALEMBIC_INI))
     cfg.set_main_option("sqlalchemy.url", db_url)
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0008_billing"]
+    heads = script.get_heads()
+    assert len(heads) == 1
+    assert script.get_revision("0008_billing") is not None
 
     command.upgrade(cfg, "head")
     eng = create_engine(sync_url)

@@ -1,11 +1,13 @@
-# BackendPlatform Progress — Waves 1–3
+# BackendPlatform Progress — Waves 1–5
 
 - **Branch:** `feat/backend-core-platform-v4`
 - **Roadmap:** `docs/BackendPlatform_Master_Roadmap.md`
 - **Architectural Analysis:** `docs/BackendPlatform_Architectural_Analysis.md`
-- **Current Alembic Head:** `0007_wave3_merge` (single head joining `0006_notifications` and `0006_storage`)
+- **Current Alembic Head:** `0010_wave5_merge` (single head joining `0009_bridge`, `0009_ai`, and `0009_knowledge`)
+- **OpenAPI v4.0.0 Parity:** `85/85` `operationId`s mounted when full registry enabled (+ `/mcp` mounted outside schema)
+- **MCP Tool Parity:** `10/10` `docs/contracts/MCP.json` tools wired via `build_wired_mcp_dispatcher`
 
-## Completed Tasks (Waves 1–3)
+## Completed Tasks (Waves 1–5)
 
 | Wave | Task | Commit / Status | Summary |
 | --- | --- | --- | --- |
@@ -23,31 +25,36 @@
 | Wave 3 | `T-3.4` | `9a6acce` | Authenticated WSS, single-use tickets, replay buffer, `control.session_revoked`, close codes |
 | Wave 3 | `T-3.3b` | `67524ab` | File Manager V4.1a async confirm, local-upload, folders, quotas, quarantine, internal APIs |
 | Wave 3 | `T-3.3c` | `9a87496` | File Manager V4.1b multipart, versions, purge/legal-hold, shares, preview, manifest |
-| Wave 3 | `T-3.5` | Uncommitted (in working tree) | Wave 3 wiring (`build_wave3_registry`, `wire_wave3_ports`), `0007_wave3_merge`, surgical service JWT scope & Orphan GC CAS fixes, `test_wave3_wiring.py` |
+| Wave 3 | `T-3.5` | `95b8297` | Wave 3 wiring (`build_wave3_registry`, `wire_wave3_ports`), `0007_wave3_merge`, service JWT scopes, Orphan GC CAS |
+| Wave 4 | `T-4.1` | `ee2e778` | 11 billing ops, ZarinPal/Zibal/NextPay adapters, `payment.late_paid`, `manual_required` refunds, `0008_billing` |
+| Wave 5 | `T-5.1` | `1ca6dc3` | 6 bridge ops, single-parse 16 KiB args, MFA grants, `0009_bridge` |
+| Wave 5 | `T-5.2` | `b8d6581` | Read-only `/mcp` Streamable HTTP server, 10/10 `MCP.json` tools, fresh per-request RAG UUID key |
+| Wave 5 | `T-5.3` | `a64cdfd` | 10 AI ops, `NUMERIC(18,6)` budget reserve, 503 isolation, RFC 8785 HITL approvals, `0009_ai` |
+| Wave 5 | `T-5.4` | `a735b37` | 3 V4 knowledge ops + V4.1+ list, clean-file gate, Persian normalization, lockout-first sync, `0009_knowledge` |
+| Wave 5 | `T-5.5` | Uncommitted (in working tree) | Wave 5 wiring (`WAVE5_MODULE_IDS`, `FULL_PLATFORM_MODULE_IDS`, `build_full_platform_registry`, `build_wave5_registry`, `build_wired_mcp_dispatcher`), `0010_wave5_merge`, relaxed `test_billing_payments.py` head check, `test_wave5_wiring.py` |
 
-## T-3.5 Verification Gate Summary
+## T-5.5 Verification Gate Summary
 
-- `.venv\Scripts\alembic.exe heads`: exit `0` — single head `0007_wave3_merge`
+- `.venv\Scripts\alembic.exe heads`: exit `0` — single head `0010_wave5_merge`
 - `.venv\Scripts\ruff.exe check platform tests`: exit `0` — `All checks passed!`
-- `.venv\Scripts\mypy.exe platform`: exit `0` — `Success: no issues found in 131 source files`
+- `.venv\Scripts\mypy.exe platform`: exit `0` — `Success: no issues found in 179 source files`
 - `.venv\Scripts\python.exe -m compileall -q platform`: exit `0`
-- `.venv\Scripts\pytest.exe -q`: `153 passed, 1 failed` (`154` total; all `6/6` tests in `tests/integration/test_wave3_wiring.py` passed)
-  - Sole failure (outside `T-3.5` File Ownership): `tests/integration/test_outbox_jobs.py:104` (`assert heads[0] == "0005_jobs"` fails because single head is now `0007_wave3_merge`). Fix matches commit `9ff5690` (`assert len(heads) == 1` is already on line 103 and `script.get_revision("0005_jobs")` on line 106).
+- `.venv\Scripts\pytest.exe -q`: exit `0` — `208 passed, 10 warnings in 119.12s` (`4/4` in `tests/integration/test_wave5_wiring.py`, `0` unexpected HTTP `5xx`)
 
-## Surgical Fixes Applied in `T-3.5`
+## Notes
 
-- `platform/src/identity/service.py`: `authenticate_service_token` parses verified `scopes` (`list[str]`) or space-delimited `scope` (`str`) claims into `ServicePrincipal.permissions` while keeping strict `RS256`, banned-header, `kid` ring, `iss`, `aud == {app_id}-service`, `typ == "service"`, and allowlisted-claim checks.
-- `platform/src/storage/repository.py`: `release_expired_pending_uploads` performs a conditional `UPDATE files SET scan_state = 'expired', version = version + 1, updated_at = :now WHERE id = :id AND scan_state = 'pending_upload' AND upload_expires_at IS NOT NULL AND upload_expires_at <= :now` and only releases `reserved_bytes` / updates versions / emits `file.purged` / deletes objects when `rowcount == 1`.
-
-## Optional Follow-Up (Outside `T-3.5` Ownership)
-
-- Relax hardcoded `assert heads[0] == "0005_jobs"` in `tests/integration/test_outbox_jobs.py:104` (same pattern as commit `9ff5690`).
-- Optionally add first-class `verify_service_token()` / `issue_service_token()` methods on `JwtKeyManager` (`platform/packages/platform_identity/jwt_keys.py`) to avoid duplicating header/signature verification inside `IdentityService`.
+- Wave 5 modules (`bridge`, `mcp`, `ai`, `knowledge`) stay **disabled by default** in `build_full_platform_registry` / `build_wave5_registry` when `enabled_modules=None`, omitting all 4 modules' routes from `/openapi.json` and `/mcp` from `app.routes` while requiring zero Wave 5 secrets.
+- `tests/integration/test_billing_payments.py:1005` relaxed from exact `== ["0008_billing"]` to `len(heads) == 1` + `script.get_revision("0008_billing") is not None` (matching commits `9ff5690` / `1a6ea11`).
 
 ## `EXTERNAL_VERIFICATION_REQUIRED`
 
+- `official-mcp-sdk-wheel`: live verification against the optional official `mcp` Python SDK wheel (`backend-core-platform[mcp]`, absent offline in `.venv`)
 - Live PostgreSQL (`pgvector`, `UNIQUE NULLS NOT DISTINCT`, `RLS`, `SELECT ... FOR UPDATE`, `pgBackRest` PITR)
 - Live Redis dual-instance ACL and Lua scripts
 - Live Docker Compose, Nginx, PgBouncer, and `pgBackRest` PITR
 - Live S3/MinIO and ClamAV TCP daemon
 - Live SMS.ir, SMTP, ZarinPal, Zibal, NextPay, and AI providers
+
+## Next Step
+
+- Wave 6 parallel batch: **`T-6.1`** (CLI generator, `doctor`, SDK generator) | **`T-6.2`** (Frontend docs, Postman, OpenAPI/MCP contract diff)

@@ -336,7 +336,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_knowledge_rag.py -q` passes.
     - Verify quarantined/pending/deleted file rejected at ingestion; user B gets zero excerpts from user A's docs; indirect prompt injection string inside doc cannot trigger tools or alter output policy; Persian fixed eval suite records TTFT, groundedness, zero-leak, and zero-injection metrics.
 
-- [ ] **T-5.5 — Wave 5 Sequential Wiring & Integration Checkpoint**
+- [x] **T-5.5 — Wave 5 Sequential Wiring & Integration Checkpoint**
   - **Stages:** `STAGE 14–17` integration
   - **Prerequisites:** `T-5.1`, `T-5.2`, `T-5.3`, `T-5.4`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)
