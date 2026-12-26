@@ -213,7 +213,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_storage_v41a.py -q` passes (`0 unexpected HTTP 5xx`).
     - Verify `POST /files/{id}/confirm-async` returns `202` + `scan_state`, transitions to `clean` via worker; `inline` streaming includes `Content-Security-Policy: sandbox` and `nosniff`; quarantine `release` fails if re-scan fails; `POST /files/local-upload/{token}` rejects tampered HMAC & oversized body; user A cannot access user B's folders/metadata.
 
-- [ ] **T-3.3c — File Manager V4.1b (Multipart, Versions, Trash/Purge, Shares, Derivatives, Legal Hold)** *(split per HITL A3)*
+- [x] **T-3.3c — File Manager V4.1b (Multipart, Versions, Trash/Purge, Shares, Derivatives, Legal Hold)** *(split per HITL A3)*
   - **Stages:** `STAGE 11` (V4.1b)
   - **Prerequisites:** `T-3.3b`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`, after `T-3.3b`)
