@@ -122,7 +122,7 @@
     - `.venv\Scripts\pytest.exe tests/security/test_security_cors_csrf.py -q` passes (`HTTP 5xx = 0`).
     - Assert allowed origin gets exact `Access-Control-Allow-Origin` on `OPTIONS`, `200`, `401`, `403`, `422`, `429`, `500`; disallowed/`null` origin gets rejected; `Authorization`/`Cookie`/OTP never appear in log output.
 
-- [ ] **T-2.2 — Identity, OTP, Argon2id, RS256 Rotation, Web/Native/Admin Sessions & RBAC**
+- [x] **T-2.2 — Identity, OTP, Argon2id, RS256 Rotation, Web/Native/Admin Sessions & RBAC**
   - **Stages:** `STAGE 06`
   - **Prerequisites:** `T-2.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)
