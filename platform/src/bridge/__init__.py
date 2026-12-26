@@ -1,0 +1,68 @@
+"""Optional API Bridge module (`bridge` 6 OpenAPI v4.0.0 ops)."""
+
+from bridge.config import (
+    DEFAULT_MAX_CONNECTIONS_RETURNED,
+    DEFAULT_MAX_GRANT_TTL,
+    DEFAULT_REVOKED_RETENTION,
+    MAX_ARGUMENTS_JSON_BYTES,
+    MAX_JSON_DEPTH,
+    MAX_SERVICE_TOKEN_TTL_SECONDS,
+    BridgeConfig,
+    BridgeToolContext,
+    BridgeToolDefinition,
+    BridgeToolHandler,
+    BridgeToolOwnershipCheck,
+    BridgeToolPolicyCheck,
+    PayloadTooLargeError,
+    TrustedDeployment,
+    parse_arguments_json,
+    sanitize_tool_output,
+    validate_scope_name,
+    validate_tool_arguments,
+)
+from bridge.manifest import BRIDGE_PERMISSIONS, build_bridge_router, get_bridge_manifest
+from bridge.models import BRIDGE_GRANT_STATES, BridgeGrantRecord
+from bridge.schemas import (
+    AcceptConnectionRequest,
+    BridgeInvokeRequest,
+    CreateConnectionRequest,
+    Grant,
+    GrantState,
+    Result,
+    Tool,
+)
+from bridge.service import BridgeService
+
+__all__ = [
+    "BRIDGE_GRANT_STATES",
+    "BRIDGE_PERMISSIONS",
+    "DEFAULT_MAX_CONNECTIONS_RETURNED",
+    "DEFAULT_MAX_GRANT_TTL",
+    "DEFAULT_REVOKED_RETENTION",
+    "MAX_ARGUMENTS_JSON_BYTES",
+    "MAX_JSON_DEPTH",
+    "MAX_SERVICE_TOKEN_TTL_SECONDS",
+    "AcceptConnectionRequest",
+    "BridgeConfig",
+    "BridgeGrantRecord",
+    "BridgeInvokeRequest",
+    "BridgeService",
+    "BridgeToolContext",
+    "BridgeToolDefinition",
+    "BridgeToolHandler",
+    "BridgeToolOwnershipCheck",
+    "BridgeToolPolicyCheck",
+    "CreateConnectionRequest",
+    "Grant",
+    "GrantState",
+    "PayloadTooLargeError",
+    "Result",
+    "Tool",
+    "TrustedDeployment",
+    "build_bridge_router",
+    "get_bridge_manifest",
+    "parse_arguments_json",
+    "sanitize_tool_output",
+    "validate_scope_name",
+    "validate_tool_arguments",
+]
