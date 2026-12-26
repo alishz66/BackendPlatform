@@ -65,3 +65,12 @@ Mix: **`70% read / 20% write / 10% sensitive`** (`GET /me`, `GET /config`, `GET 
   - Under the **full-suite artifact run** above (`21:32:39Z`), CPU contention + single-writer SQLite WAL (`aiosqlite`) held throughput flat at `32.24–33.25 RPS`, so HTTP latency at `10`/`50`/`100 VU` exceeded the production PostgreSQL targets (while WS delivery passed at `5.671ms` `p95` and error/`5xx`/duplicate counts were all `0`).
   - In an **earlier standalone run** (`21:23:21Z`, `task-97`, not the final persisted file), `10 VU` measured **`104.7 RPS`** (`read p95=164.692ms`, `read p99=196.163ms`, `write p95=292.971ms` — meeting all `10 VU` targets), `50 VU` measured **`103.9 RPS`** (`read p95=746.36ms`, `write p95=1429.696ms`), and `100 VU` measured **`106.27 RPS`** (`read p95=1570.755ms`, `write p95=2329.791ms`), confirming the single-writer SQLite WAL throughput plateau.
   - Re-running against multi-worker Uvicorn + PostgreSQL 16 + PgBouncer + dual Redis + Nginx remains **`EXTERNAL_VERIFICATION_REQUIRED`** (`EXT-08`).
+
+---
+
+## Phase 4 Final Security Audit Closeout (`commit 634ddab`)
+
+- **`pr-security-auditor` (`pro`) Round 1:** `CHANGES_REQUESTED` (`SEC-01` CRITICAL, `SEC-02`–`SEC-07` MAJOR, `MOD-01`–`MOD-06`, `INFO-01`–`INFO-06`).
+- **Remediation commit `634ddab`:** Resolved `SEC-01`..`SEC-07`, `MOD-01`..`MOD-06`, `INFO-01`, `INFO-02`, `INFO-03`, `INFO-06 (csrf_token)` with **18 new regression tests** (`tests/security/test_security_audit_fixes_a.py` + `test_security_audit_fixes_b.py`), updating `tests/contracts/test_openapi_contract_parity.py` to `35` additive ops (`PUT /files/local-upload/{token}`).
+- **Post-fix Verification Gate:** `ruff=0`, `mypy=0` (`181` source files), `compileall=0`, `alembic heads == 1 (0010_wave5_merge)`, `contract_diff.py=0` (`85/85` V4.0 ops, `10/10` MCP tools), `pytest`: **244 passed** in full suite + `test_openapi_contract_parity.py` **5/5 passed** after `34 -> 35` update = **245/245 passing**.
+- **`pr-security-auditor` (`pro`) Round 2 Delta Re-Audit:** **`Status: APPROVED`** (0 `CRITICAL`, 0 `MAJOR`, 4 non-blocking `MINOR` residual notes `REM-01`–`REM-04`).

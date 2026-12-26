@@ -52,3 +52,14 @@ Per locked HITL Decision #1, the following waves remain intentionally unstarted 
 | **`sqlite3.Connection` `ResourceWarning`** | `tests/unit/test_cli_generator.py` / GC observed during `test_core_foundation.py` (`unclosed database in <sqlite3.Connection ...>`) | Minor non-deterministic GC warning in CLI unit test helper; does not affect production async DB engine disposal. |
 | **`platform/src/mcp` shadowing note** | `platform/src/mcp/` shares its module name with the optional PyPI package `mcp` | Keep `platform/src` and `platform/packages` import roots explicit (`platform/cli.py` already avoids shadowing stdlib `platform`). When staging installs the official `mcp` wheel (`[mcp]` extra), validate import precedence carefully (`EXT-06`) or alias the internal package in V4.1+. |
 | **Windows `python` PATH resolves to `C:\Python27`** | Host workstation environment | Always invoke `py -3` or `.venv\Scripts\python.exe`; PowerShell 5.1 requires `;` rather than `&&`/`||`. |
+
+---
+
+## Phase 4 Residual Minor Items (`pr-security-auditor` Round 2 — Non-Blocking)
+
+| ID | Severity | Location | Follow-Up (V4.1+) |
+| :--- | :--- | :--- | :--- |
+| `REM-01` | MINOR | `platform/src/identity/service.py:475-481` | Reuse strict non-bool `int` + future-`iat` helper from `jwt_keys.py` inside `_verify_service_jwt_claims`. |
+| `REM-02` | MINOR | `platform/src/storage/service_v41a.py:1395-1411` | Promote confirmed objects to immutable clean key/bucket (or pin S3 `versionId`/`ETag` + verify `sha256`) during live-S3 hardening. |
+| `REM-03` | MINOR | `platform/compose.yaml:193` vs `.env.example:175` | Align `PGBACKREST_STANZA` default (`core` vs `platform`). |
+| `REM-04` | MINOR | `platform/src/knowledge/service.py:205,305` | Back `cache_epoch` with Redis Control in multi-replica deployments; track Round 1 `INFO-04`/`INFO-05`/`INFO-06` cleanup items. |

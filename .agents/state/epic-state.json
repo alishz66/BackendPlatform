@@ -1,10 +1,12 @@
 {
   "epic": "backend-core-platform-v4",
+  "status": "RELEASE_1_COMPLETE",
   "scope": "Release 1 (Waves 1-6: V4.0 Core + V4.1 File Manager + 6 Review Fixes + V5 High-ROI Tooling)",
   "branch": "feat/backend-core-platform-v4",
   "roadmapPath": "docs/BackendPlatform_Master_Roadmap.md",
   "analysisPath": "docs/BackendPlatform_Architectural_Analysis.md",
   "specChallengerVerdict": "SPEC_HARDENED (Round 2)",
+  "securityAuditVerdict": "APPROVED (Round 2 — 0 CRITICAL, 0 MAJOR)",
   "hitlDecisions": {
     "scope": "release-1-waves-1-6",
     "localRuntime": "python313-venv-dual-mode-sqlite-mocks",
@@ -12,7 +14,7 @@
     "latePaymentPolicy": "accept-as-paid-emit-payment.late_paid-and-nextpay-gt20m-manual_required",
     "gitStrategy": "feature-branch-atomic-local-commits-no-autopush"
   },
-  "activeTask": "Phase 4 pr-security-auditor",
+  "activeTask": null,
   "completedTasks": [
     "T-1.1", "T-1.2", "T-1.3", "T-1.4",
     "T-2.1", "T-2.2", "T-2.3",
@@ -27,9 +29,9 @@
     "T-8.1", "T-8.2", "T-8.3", "T-8.4"
   ],
   "externalVerificationRequired": [
-    "live-postgresql-pgvector-rls-for-update-nulls-not-distinct",
-    "live-redis-dual-instance-acl-lua",
-    "live-docker-compose-nginx-pgbouncer-pgbackrest-pitr",
+    "live-postgresql-pgvector-rls-for-update-nulls-not-distinct-pgbouncer",
+    "live-redis-dual-instance-acl-lua-aof",
+    "live-docker-compose-nginx-pgbackrest-pitr",
     "live-s3-minio-clamav",
     "live-official-mcp-sdk-wheel",
     "live-smsir-smtp-zarinpal-zibal-nextpay-ai-providers"
