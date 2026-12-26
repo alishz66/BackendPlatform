@@ -157,7 +157,7 @@
 
 ### Wave 3 — Event Bus, Notifications, Full File Manager & Realtime *(Codex Phase 3: `STAGE 08, 09, 11, 12, 13 [notif+storage]`)*
 
-- [ ] **T-3.1 — Event Bus, Transactional Outbox, Inbox, Jobs & Lease-Based Scheduler**
+- [x] **T-3.1 — Event Bus, Transactional Outbox, Inbox, Jobs & Lease-Based Scheduler**
   - **Stages:** `STAGE 08`
   - **Prerequisites:** `T-1.2`, `T-1.3`, `T-2.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)
