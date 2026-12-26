@@ -375,7 +375,7 @@
   - **Executable Acceptance Specs:**
     - `.venv\Scripts\pytest.exe tests/contracts/test_openapi_contract_parity.py -q` passes: confirms **85/85** V4.0 operations present, zero breaking schema drift on V4 `Upload`/`File`/`Ok`, and `10/10` MCP tool parity.
 
-- [ ] **T-6.3 — Security/Isolation Suite, Load/SLO Benchmarks & Final Coverage Matrix**
+- [x] **T-6.3 — Security/Isolation Suite, Load/SLO Benchmarks & Final Coverage Matrix**
   - **Stages:** `STAGE 22`, `STAGE 23`, `STAGE 24`
   - **Prerequisites:** `T-6.1`, `T-6.2`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)

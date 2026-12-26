@@ -1,0 +1,197 @@
+{
+  "label": "LOCAL_SQLITE_ONLY",
+  "disclaimer": "Measured locally against FastAPI ASGI transport + temporary SQLite WAL + in-memory Redis + mocked external providers (SC-10). Production PostgreSQL/PgBouncer/Redis/Nginx load verification remains EXTERNAL_VERIFICATION_REQUIRED.",
+  "executed_at_utc": "2026-12-26T21:32:39.436442Z",
+  "environment": {
+    "os": "Windows-10-10.0.17763-SP0",
+    "python_version": "3.13.3",
+    "database": "sqlite+aiosqlite (WAL, busy_timeout=15000ms)",
+    "redis": "InMemoryRedisBackend",
+    "transport": "httpx.ASGITransport (HTTP) + Starlette TestClient (WS)",
+    "traffic_mix": "70% read / 20% write / 10% sensitive"
+  },
+  "financial_integrity": {
+    "seeded_intents": 1,
+    "write_intent_requests": 160,
+    "db_intent_rows": 161,
+    "duplicate_financial_effects": 0
+  },
+  "cross_app_leaks": 0,
+  "tiers": [
+    {
+      "vus": 10,
+      "requests_per_vu": 10,
+      "total_requests": 100,
+      "wall_seconds": 3.1015,
+      "rps": 32.24,
+      "mix_counts": {
+        "read": 70,
+        "write": 20,
+        "sensitive": 10
+      },
+      "read": {
+        "count": 70,
+        "min_ms": 20.986,
+        "p50_ms": 342.702,
+        "p95_ms": 608.688,
+        "p99_ms": 711.313,
+        "max_ms": 743.396
+      },
+      "write": {
+        "count": 20,
+        "min_ms": 39.736,
+        "p50_ms": 180.367,
+        "p95_ms": 791.12,
+        "p99_ms": 881.304,
+        "max_ms": 903.85
+      },
+      "sensitive": {
+        "count": 10,
+        "min_ms": 29.359,
+        "p50_ms": 32.848,
+        "p95_ms": 38.243,
+        "p99_ms": 40.13,
+        "max_ms": 40.602
+      },
+      "overall": {
+        "count": 100,
+        "min_ms": 20.986,
+        "p50_ms": 158.963,
+        "p95_ms": 628.463,
+        "p99_ms": 786.374,
+        "max_ms": 903.85
+      },
+      "status_counts": {
+        "200": 90,
+        "201": 10
+      },
+      "errors": 0,
+      "unexpected_5xx": 0,
+      "slo_targets_ms": {
+        "read_p95_ms": 200.0,
+        "read_p99_ms": 600.0,
+        "write_p95_ms": 400.0
+      }
+    },
+    {
+      "vus": 50,
+      "requests_per_vu": 6,
+      "total_requests": 300,
+      "wall_seconds": 9.207,
+      "rps": 32.58,
+      "mix_counts": {
+        "read": 210,
+        "write": 60,
+        "sensitive": 30
+      },
+      "read": {
+        "count": 210,
+        "min_ms": 20.99,
+        "p50_ms": 811.048,
+        "p95_ms": 2567.708,
+        "p99_ms": 3433.157,
+        "max_ms": 4158.637
+      },
+      "write": {
+        "count": 60,
+        "min_ms": 35.846,
+        "p50_ms": 2331.665,
+        "p95_ms": 4734.15,
+        "p99_ms": 5068.395,
+        "max_ms": 5212.104
+      },
+      "sensitive": {
+        "count": 30,
+        "min_ms": 25.692,
+        "p50_ms": 271.524,
+        "p95_ms": 1169.725,
+        "p99_ms": 1483.288,
+        "max_ms": 1567.537
+      },
+      "overall": {
+        "count": 300,
+        "min_ms": 20.99,
+        "p50_ms": 1055.325,
+        "p95_ms": 3447.063,
+        "p99_ms": 4727.626,
+        "max_ms": 5212.104
+      },
+      "status_counts": {
+        "200": 270,
+        "201": 30
+      },
+      "errors": 0,
+      "unexpected_5xx": 0,
+      "slo_targets_ms": {
+        "read_p95_ms": 200.0,
+        "read_p99_ms": 600.0,
+        "write_p95_ms": 400.0
+      }
+    },
+    {
+      "vus": 100,
+      "requests_per_vu": 4,
+      "total_requests": 400,
+      "wall_seconds": 12.0313,
+      "rps": 33.25,
+      "mix_counts": {
+        "read": 280,
+        "write": 80,
+        "sensitive": 40
+      },
+      "read": {
+        "count": 280,
+        "min_ms": 21.212,
+        "p50_ms": 2044.366,
+        "p95_ms": 5342.602,
+        "p99_ms": 6567.617,
+        "max_ms": 6881.777
+      },
+      "write": {
+        "count": 80,
+        "min_ms": 42.799,
+        "p50_ms": 3346.212,
+        "p95_ms": 7263.225,
+        "p99_ms": 8204.656,
+        "max_ms": 8267.325
+      },
+      "sensitive": {
+        "count": 40,
+        "min_ms": 29.783,
+        "p50_ms": 328.361,
+        "p95_ms": 2545.208,
+        "p99_ms": 3574.383,
+        "max_ms": 4103.037
+      },
+      "overall": {
+        "count": 400,
+        "min_ms": 21.212,
+        "p50_ms": 2087.463,
+        "p95_ms": 5943.471,
+        "p99_ms": 7260.085,
+        "max_ms": 8267.325
+      },
+      "status_counts": {
+        "200": 360,
+        "201": 40
+      },
+      "errors": 0,
+      "unexpected_5xx": 0,
+      "slo_targets_ms": {
+        "read_p95_ms": 200.0,
+        "read_p99_ms": 600.0,
+        "write_p95_ms": 400.0
+      }
+    }
+  ],
+  "websocket_delivery_latency": {
+    "count": 20,
+    "min_ms": 3.738,
+    "p50_ms": 4.352,
+    "p95_ms": 5.671,
+    "p99_ms": 5.696,
+    "max_ms": 5.703,
+    "target_p95_ms": 1000.0,
+    "meets_target": true
+  }
+}
