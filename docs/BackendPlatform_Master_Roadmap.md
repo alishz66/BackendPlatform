@@ -171,7 +171,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_outbox_jobs.py -q` passes.
     - Simulate worker crash after commit + redelivery -> handler executes side effect exactly once; exhausted retries route to DLQ; expired scheduler lease recovered by secondary worker.
 
-- [ ] **T-3.2 — Notification System (`SMS.ir`, `SMTP TLS`, Templates, Budgets & Push Gate)**
+- [x] **T-3.2 — Notification System (`SMS.ir`, `SMTP TLS`, Templates, Budgets & Push Gate)**
   - **Stages:** `STAGE 09`
   - **Prerequisites:** `T-3.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
@@ -185,7 +185,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_notifications.py -q` passes (`HTTP 5xx = 0`).
     - Verify zero real network calls in mock mode; verify Persian digits `۰۹۱۲۳۴۵۶۷۸۹` normalize correctly; verify `channel="push"` fails safely when disabled; verify raw OTP never logged.
 
-- [ ] **T-3.3a — File Manager V4.0 Strict Core (4 ops, Sync AV Cap, Adapters & Models)** *(split per HITL A3)*
+- [x] **T-3.3a — File Manager V4.0 Strict Core (4 ops, Sync AV Cap, Adapters & Models)** *(split per HITL A3)*
   - **Stages:** `STAGE 11` (V4.0 strict baseline)
   - **Prerequisites:** `T-3.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share` vs `T-3.2`/`T-3.4`; sequential before `T-3.3b`)
@@ -225,7 +225,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_storage_v41b.py -q` passes (`0 unexpected HTTP 5xx`).
     - Verify concurrent `multipart/complete` vs `abort` vs `Orphan GC` never double-frees `reserved_bytes`; version quota sum prevents bypass & `MAX_VERSIONS_PER_FILE` enforced; `legal_hold=true` blocks `purge` (`409`); revoked/expired share link rejected; share `max_downloads` enforced atomically.
 
-- [ ] **T-3.4 — Real-Time Infrastructure (`realtime` 2 ops + Authenticated WSS)**
+- [x] **T-3.4 — Real-Time Infrastructure (`realtime` 2 ops + Authenticated WSS)**
   - **Stages:** `STAGE 12`
   - **Prerequisites:** `T-3.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
