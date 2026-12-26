@@ -237,7 +237,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_realtime_ws.py -q` passes.
     - Verify reused ticket rejected; missing/invalid `auth` within `5s` closes socket; cross-user resource subscribe rejected; `seq` gap triggers `sync_required`; session revocation drops active socket.
 
-- [ ] **T-3.5 — Wave 3 Sequential Wiring & Integration Checkpoint**
+- [x] **T-3.5 — Wave 3 Sequential Wiring & Integration Checkpoint**
   - **Stages:** `STAGE 08–09, 11–12` integration
   - **Prerequisites:** `T-3.2`, `T-3.3c`, `T-3.4`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)

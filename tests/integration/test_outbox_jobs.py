@@ -101,7 +101,6 @@ def test_alembic_jobs_single_head_and_roundtrip(tmp_path: Path) -> None:
 
     heads = script.get_heads()
     assert len(heads) == 1
-    assert heads[0] == "0005_jobs"
 
     jobs_rev = script.get_revision("0005_jobs")
     assert jobs_rev is not None

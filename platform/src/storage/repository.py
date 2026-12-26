@@ -468,15 +468,32 @@ async def release_expired_pending_uploads(
             ):
                 await session.rollback()
                 continue
-            await lock_quota_for_update(session, "user", file_row.owner_id)
             released_size = int(file_row.size_bytes)
             owner_id = file_row.owner_id
             object_key = file_row.object_key
             next_version = int(file_row.version) + 1
 
-            file_row.scan_state = "expired"
-            file_row.version = next_version
-            file_row.updated_at = now
+            # Conditional CAS UPDATE ensures stale GC never overwrites scanning/clean
+            # (or double-releases quota), even on SQLite where FOR UPDATE is a no-op.
+            expire_result = await session.execute(
+                update(FileRecord)
+                .where(
+                    FileRecord.id == file_id,
+                    FileRecord.scan_state == "pending_upload",
+                    FileRecord.upload_expires_at.is_not(None),
+                    FileRecord.upload_expires_at <= now,
+                )
+                .values(
+                    scan_state="expired",
+                    version=FileRecord.version + 1,
+                    updated_at=now,
+                )
+            )
+            if int(getattr(expire_result, "rowcount", 0) or 0) != 1:
+                await session.rollback()
+                continue
+
+            await lock_quota_for_update(session, "user", owner_id)
             await session.execute(
                 update(FileVersionRecord)
                 .where(

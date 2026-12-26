@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import datetime, timedelta
+from typing import Any
 
+import jwt
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -52,7 +54,13 @@ from platform_core.errors import (
     ValidationAppError,
 )
 from platform_core.ports import EncryptionProvider
-from platform_identity.jwt_keys import InvalidTokenError, JwtKeyManager
+from platform_identity.jwt_keys import (
+    ALLOWED_JWT_CLAIMS,
+    JWT_ALGORITHM,
+    InvalidTokenError,
+    JwtKeyManager,
+    _inspect_and_validate_header,
+)
 from platform_identity.normalize import (
     mask_email,
     mask_mobile,
@@ -69,6 +77,26 @@ from platform_identity.passwords import (
 from platform_identity.tokens import TokenManager, hmac_sha256_hex
 from platform_identity.totp import TotpEnrollmentResult, TotpService, build_cli_totp_enrollment
 from security.csrf import CSRFProtector
+
+_SERVICE_ALLOWED_CLAIMS: frozenset[str] = ALLOWED_JWT_CLAIMS | {"scopes", "scope"}
+
+
+def _extract_service_permissions(claims: dict[str, Any]) -> frozenset[str]:
+    """Extract verified scope strings from service JWT `scopes` list or `scope` string."""
+    perms: set[str] = set()
+    if "scopes" in claims:
+        raw_scopes = claims["scopes"]
+        if not isinstance(raw_scopes, list) or not all(
+            isinstance(item, str) for item in raw_scopes
+        ):
+            raise UnauthorizedError("Invalid service token scopes claim.", code="TOKEN_INVALID")
+        perms.update(item.strip() for item in raw_scopes if item.strip())
+    if "scope" in claims:
+        raw_scope = claims["scope"]
+        if not isinstance(raw_scope, str):
+            raise UnauthorizedError("Invalid service token scope claim.", code="TOKEN_INVALID")
+        perms.update(item for item in raw_scope.split() if item)
+    return frozenset(perms)
 
 
 class TooManyRequestsError(AppError):
@@ -408,22 +436,75 @@ class IdentityService:
                 roles=role_names,
             )
 
+    def _verify_service_jwt_claims(self, token: str) -> dict[str, Any]:
+        """Verify RS256 service token headers, key ring, aud, typ, and allowlisted claims."""
+        kid = _inspect_and_validate_header(token)
+        entry = self._jwt_keys._keys.get(kid)
+        if entry is None:
+            raise InvalidTokenError("Unknown JWT signing key.", code="TOKEN_INVALID")
+        now = self._jwt_keys._clock.now()
+        if entry.retire_after is not None and now >= entry.retire_after:
+            raise InvalidTokenError("JWT signing key has retired.", code="TOKEN_EXPIRED")
+
+        try:
+            payload = jwt.decode(
+                token,
+                entry.public_key_pem,
+                algorithms=[JWT_ALGORITHM],
+                audience=self.config.service_audience,
+                issuer=self._jwt_keys.issuer,
+                leeway=self._jwt_keys.clock_skew_seconds,
+                options={
+                    "require": ["sub", "sid", "jti", "iss", "aud", "iat", "nbf", "exp", "typ"],
+                    "verify_signature": True,
+                    "verify_exp": False,
+                    "verify_nbf": False,
+                    "verify_iat": False,
+                    "verify_aud": True,
+                    "verify_iss": True,
+                },
+            )
+        except jwt.InvalidAudienceError as exc:
+            raise InvalidTokenError("Invalid JWT audience.", code="TOKEN_INVALID") from exc
+        except jwt.InvalidIssuerError as exc:
+            raise InvalidTokenError("Invalid JWT issuer.", code="TOKEN_INVALID") from exc
+        except jwt.PyJWTError as exc:
+            raise InvalidTokenError("JWT verification failed.", code="TOKEN_INVALID") from exc
+
+        now_ts = int(now.timestamp())
+        exp_ts = int(payload["exp"])
+        nbf_ts = int(payload["nbf"])
+        if now_ts > exp_ts + self._jwt_keys.clock_skew_seconds:
+            raise InvalidTokenError("JWT has expired.", code="TOKEN_EXPIRED")
+        if now_ts < nbf_ts - self._jwt_keys.clock_skew_seconds:
+            raise InvalidTokenError("JWT is not yet valid.", code="TOKEN_INVALID")
+
+        if payload.get("typ") != "service":
+            raise InvalidTokenError("Unexpected JWT token type.", code="TOKEN_INVALID")
+
+        extra_claims = set(payload.keys()) - _SERVICE_ALLOWED_CLAIMS
+        if extra_claims:
+            raise InvalidTokenError("Unexpected claims present in JWT.", code="TOKEN_INVALID")
+
+        return payload
+
     async def authenticate_service_token(self, token: str) -> ServicePrincipal:
         try:
-            claims = self._jwt_keys.verify_access_token(
-                token,
-                expected_audience=self.config.service_audience,
-                expected_typ="service",
-            )
+            claims = self._verify_service_jwt_claims(token)
         except InvalidTokenError as exc:
             raise UnauthorizedError(str(exc), code=exc.code) from exc
-        service_id = str(claims["sub"])
-        sid = str(claims["sid"])
+        raw_sub = claims["sub"]
+        raw_sid = claims["sid"]
+        if not isinstance(raw_sub, str) or not raw_sub.strip():
+            raise UnauthorizedError("Invalid service token subject.", code="TOKEN_INVALID")
+        if not isinstance(raw_sid, str) or not raw_sid.strip():
+            raise UnauthorizedError("Invalid service token session.", code="TOKEN_INVALID")
+        permissions = _extract_service_permissions(claims)
         return ServicePrincipal(
-            service_id=service_id,
-            session_id=sid,
+            service_id=raw_sub,
+            session_id=raw_sid,
             audience=self.config.service_audience,
-            permissions=frozenset(),
+            permissions=permissions,
         )
 
     async def resolve_refresh_cookie_session(
