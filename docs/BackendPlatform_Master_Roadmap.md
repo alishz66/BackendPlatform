@@ -350,7 +350,7 @@
 
 ### Wave 6 — CLI Generator, SDK/Contract Docs, Full Testing, Performance & Final Review *(Codex Phase 6: `STAGE 20–24` + V5 High-ROI Tooling)*
 
-- [ ] **T-6.1 — CLI (`cli.py` 13+ Commands incl. `doctor` & SDK Generator) & Empty App Template**
+- [x] **T-6.1 — CLI (`cli.py` 13+ Commands incl. `doctor` & SDK Generator) & Empty App Template**
   - **Stages:** `STAGE 20`, V5 Ch. 7 high-ROI (`CLI Doctor`, `Angular/Flutter/Python SDK Generator`)
   - **Prerequisites:** `T-5.5`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
@@ -363,7 +363,7 @@
     - `.venv\Scripts\pytest.exe tests/unit/test_cli_generator.py -q` passes.
     - Execute `create-app` into temp dir -> verify empty scaffold boots health/config; run `doctor`, `generate-openapi`, and `generate-sdk --target angular|flutter|python` into temp dirs and assert valid output.
 
-- [ ] **T-6.2 — Frontend Integration Docs, Postman Collection & OpenAPI/MCP Contract Diff**
+- [x] **T-6.2 — Frontend Integration Docs, Postman Collection & OpenAPI/MCP Contract Diff**
   - **Stages:** `STAGE 21`, V5 Ch. 7 (`API Contract Diff`)
   - **Prerequisites:** `T-5.5`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)

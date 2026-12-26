@@ -12,16 +12,17 @@
     "latePaymentPolicy": "accept-as-paid-emit-payment.late_paid-and-nextpay-gt20m-manual_required",
     "gitStrategy": "feature-branch-atomic-local-commits-no-autopush"
   },
-  "activeTask": "T-6.1, T-6.2 (parallel Wave 6)",
+  "activeTask": "T-6.3",
   "completedTasks": [
     "T-1.1", "T-1.2", "T-1.3", "T-1.4",
     "T-2.1", "T-2.2", "T-2.3",
     "T-3.1", "T-3.2", "T-3.3a", "T-3.4", "T-3.3b", "T-3.3c", "T-3.5",
     "T-4.1",
-    "T-5.1", "T-5.2", "T-5.3", "T-5.4", "T-5.5"
+    "T-5.1", "T-5.2", "T-5.3", "T-5.4", "T-5.5",
+    "T-6.1", "T-6.2"
   ],
   "pendingTasks": [
-    "T-6.1", "T-6.2", "T-6.3"
+    "T-6.3"
   ],
   "deferredTasks": [
     "T-7.1", "T-7.2", "T-7.3a", "T-7.3b", "T-7.4",
