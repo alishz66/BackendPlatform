@@ -526,7 +526,9 @@ async def _seed_user_and_token(
 def test_alembic_single_head_and_upgrade_creates_all_wave1_to_3_tables(tmp_path: Path) -> None:
     cfg = AlembicConfig(str(ALEMBIC_INI))
     script_dir = ScriptDirectory.from_config(cfg)
-    assert script_dir.get_heads() == ["0007_wave3_merge"]
+    heads = script_dir.get_heads()
+    assert len(heads) == 1
+    assert script_dir.get_revision("0007_wave3_merge") is not None
 
     db_file = tmp_path / "wave3_migrate.db"
     cfg.set_main_option("sqlalchemy.url", f"sqlite+aiosqlite:///{db_file.as_posix()}")

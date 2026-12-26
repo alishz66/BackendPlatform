@@ -276,7 +276,7 @@
 
 ### Wave 5 — API Bridge, Read-Only MCP, AI Gateway & Knowledge/RAG *(Codex Phase 5: `STAGE 14–17`)*
 
-- [ ] **T-5.1 — API Bridge & Scoped Cross-App Delegation (`bridge` 6 ops)**
+- [x] **T-5.1 — API Bridge & Scoped Cross-App Delegation (`bridge` 6 ops)**
   - **Stages:** `STAGE 14`
   - **Prerequisites:** `T-4.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
@@ -291,7 +291,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_bridge.py -q` passes.
     - Verify unapproved/expired/revoked grant rejected; duplicate JSON keys or `> 16 KiB` `arguments_json` rejected; user JWT forwarded to target rejected; destination admin role never inferred from source.
 
-- [ ] **T-5.2 — Read-Only MCP Server (`/mcp` Streamable HTTP — 10/10 `MCP.json` Tools)**
+- [x] **T-5.2 — Read-Only MCP Server (`/mcp` Streamable HTTP — 10/10 `MCP.json` Tools)**
   - **Stages:** `STAGE 15`
   - **Prerequisites:** `T-4.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
@@ -305,7 +305,7 @@
     - `.venv\Scripts\pytest.exe tests/contracts/test_mcp_server.py -q` passes.
     - Verify 10/10 `MCP.json` tool names match `OpenAPI.json` `operationId`s; unauthorized tools excluded from `tools/list`; `post_knowledge_search` succeeds without client-supplied `Idempotency-Key`; `get_intents_id_status` masks sensitive fields; `limit=999` clamped.
 
-- [ ] **T-5.3 — Optional AI Gateway, Atomic Budget & HITL Proposals (`ai` 10 ops)**
+- [x] **T-5.3 — Optional AI Gateway, Atomic Budget & HITL Proposals (`ai` 10 ops)**
   - **Stages:** `STAGE 16`
   - **Prerequisites:** `T-4.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
@@ -320,7 +320,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_ai_gateway.py -q` passes (`HTTP 5xx = 0` except intentional `503 AI_UNAVAILABLE` outage test).
     - Verify core boots with `AI_ENABLED=false` and zero AI keys; verify zero budget blocks paid calls; verify timeout retains reservation; verify altered `digest` or expired proposal fails MFA decision; verify unknown `task` returns `422`.
 
-- [ ] **T-5.4 — Knowledge & RAG Engine (`knowledge` 3 V4 ops + V4.1+ list + Prompt-Injection Defense)**
+- [x] **T-5.4 — Knowledge & RAG Engine (`knowledge` 3 V4 ops + V4.1+ list + Prompt-Injection Defense)**
   - **Stages:** `STAGE 17`
   - **Prerequisites:** `T-3.5`, `T-4.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
