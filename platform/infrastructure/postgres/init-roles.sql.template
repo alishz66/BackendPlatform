@@ -1,0 +1,73 @@
+-- Backend Core Platform v4.0 — PostgreSQL Role Separation Template
+--
+-- Replace placeholders via secret manager / provisioning script before running:
+--   __APP_DB__            Target isolated database name per product
+--   __APP_OWNER_ROLE__    Owns database & schema objects (no app runtime login)
+--   __APP_MIGRATOR_ROLE__ Runs Alembic DDL migrations only
+--   __APP_RUNTIME_ROLE__  Application API/worker DML role (ZERO DDL privileges)
+--   __OWNER_PASSWORD__    SCRAM-SHA-256 secret (inject from secret store)
+--   __MIGRATOR_PASSWORD__ SCRAM-SHA-256 secret (inject from secret store)
+--   __RUNTIME_PASSWORD__  SCRAM-SHA-256 secret (inject from secret store)
+--
+-- Run as cluster superuser during initial provisioning ONLY.
+
+CREATE ROLE __APP_OWNER_ROLE__ WITH
+    LOGIN
+    NOINHERIT
+    NOSUPERUSER
+    NOCREATEDB
+    NOCREATEROLE
+    NOREPLICATION
+    PASSWORD '__OWNER_PASSWORD__';
+
+CREATE ROLE __APP_MIGRATOR_ROLE__ WITH
+    LOGIN
+    NOINHERIT
+    NOSUPERUSER
+    NOCREATEDB
+    NOCREATEROLE
+    NOREPLICATION
+    PASSWORD '__MIGRATOR_PASSWORD__';
+
+CREATE ROLE __APP_RUNTIME_ROLE__ WITH
+    LOGIN
+    NOINHERIT
+    NOSUPERUSER
+    NOCREATEDB
+    NOCREATEROLE
+    NOREPLICATION
+    PASSWORD '__RUNTIME_PASSWORD__';
+
+-- Database isolation: revoke implicit PUBLIC access completely
+REVOKE CONNECT ON DATABASE __APP_DB__ FROM PUBLIC;
+REVOKE ALL ON DATABASE __APP_DB__ FROM PUBLIC;
+
+ALTER DATABASE __APP_DB__ OWNER TO __APP_OWNER_ROLE__;
+
+GRANT CONNECT ON DATABASE __APP_DB__ TO __APP_OWNER_ROLE__;
+GRANT CONNECT ON DATABASE __APP_DB__ TO __APP_MIGRATOR_ROLE__;
+GRANT CONNECT ON DATABASE __APP_DB__ TO __APP_RUNTIME_ROLE__;
+
+\connect __APP_DB__
+
+-- Required extensions for RAG vector search and UUID generation
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- Lock down public schema
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+ALTER SCHEMA public OWNER TO __APP_OWNER_ROLE__;
+
+-- Migrator: DDL & usage inside product schema only
+GRANT USAGE, CREATE ON SCHEMA public TO __APP_MIGRATOR_ROLE__;
+
+-- Runtime: strictly DML only (NO CREATE, NO ALTER, NO DROP)
+GRANT USAGE ON SCHEMA public TO __APP_RUNTIME_ROLE__;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO __APP_RUNTIME_ROLE__;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO __APP_RUNTIME_ROLE__;
+
+-- Default privileges for objects created by Alembic migrator role
+ALTER DEFAULT PRIVILEGES FOR ROLE __APP_MIGRATOR_ROLE__ IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO __APP_RUNTIME_ROLE__;
+ALTER DEFAULT PRIVILEGES FOR ROLE __APP_MIGRATOR_ROLE__ IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO __APP_RUNTIME_ROLE__;

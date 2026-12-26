@@ -1,0 +1,16 @@
+# Backend Core Platform v4.0 — Redis ACL Template (ADR-02)
+# Replace placeholders before mounting at ${SECRETS_DIR}/redis_*_users.acl.
+# Generate SHA-256 hash using: printf '%s' "$SECRET" | sha256sum
+# Use Redis `#<64-hex-sha256>` syntax; never store plaintext credentials.
+#
+# Per-app namespace invariant: {env}:{app_id}:v4:*
+# DB index is NOT a security boundary; isolate with ACL users & key prefixes.
+
+user default off
+
+# Cache instance application user (allkeys-lru, zero dangerous commands)
+user app_core_cache on #<REPLACE_WITH_SHA256_HASH> ~__ENV__:__APP_ID__:v4:cache:* &__ENV__:__APP_ID__:v4:cache:* +@read +@write -@dangerous -flushall -flushdb -keys -config -debug -shutdown -module -replicaof -slaveof +ping
+
+# Control instance application user (noeviction + AOF, scoped Pub/Sub & Streams)
+# Note: narrow +eval/+evalsha allowed strictly for atomic OTP/rate-limit Lua scripts.
+user app_core_control on #<REPLACE_WITH_SHA256_HASH> ~__ENV__:__APP_ID__:v4:* &__ENV__:__APP_ID__:v4:* +@read +@write +@stream +@pubsub +eval +evalsha -@dangerous -flushall -flushdb -keys -config -debug -shutdown -module -replicaof -slaveof +ping

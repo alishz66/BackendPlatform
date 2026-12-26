@@ -1,0 +1,206 @@
+# Backend Core Platform v4.0 — Alertmanager Rules (Operations.md §5)
+# All alerts omit PII, tokens, callback parameters, and raw financial identifiers.
+
+groups:
+  - name: platform_availability_and_latency
+    rules:
+      - alert: PlatformProbeDown
+        expr: count(probe_success == 0) >= 2
+        for: 1m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "External health probe down from >= 2 locations"
+          description: "Inspect deployment health, ingress Nginx, DB, and upstream connectivity."
+
+      - alert: PlatformHttp5xxHigh
+        expr: |
+          (
+            sum by (app_id, env) (rate(http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum by (app_id, env) (rate(http_requests_total[5m])), 1e-9)
+          ) > 0.05
+          and
+          sum by (app_id, env) (increase(http_requests_total[5m])) >= 100
+        for: 5m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "HTTP 5xx error rate > 5% for 5m (>= 100 requests)"
+          description: "Isolate rollout, database, or upstream failure; rollback if caused by release."
+
+      - alert: PlatformLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, app_id, env, route_template) (rate(http_request_duration_seconds_bucket[10m]))
+          ) > 0.4
+        for: 10m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "API p95 latency > 2x 200ms read budget for 10m"
+          description: "Inspect distributed traces, database locks, and slow queries before scaling."
+
+  - name: platform_database_and_storage
+    rules:
+      - alert: PlatformDbPoolHighUtilization
+        expr: (db_pool_checked_out / clamp_min(db_pool_capacity, 1)) > 0.80
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "Database connection pool utilization > 80%"
+          description: "Review PgBouncer transaction pool saturation, locks, and slow queries before adding workers."
+
+      - alert: PlatformDiskFreeLow
+        expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / clamp_min(node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}, 1)) < 0.20
+        for: 5m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "Disk free space < 20%"
+          description: "Expand storage capacity or safely prune logs. Never delete WAL segments manually."
+
+      - alert: PlatformDiskPredictedFill24h
+        expr: predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"}[6h], 86400) < 0
+        for: 15m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "Disk predicted to fill within 24h"
+          description: "Plan disk expansion or safe retention cleanup before outage."
+
+  - name: platform_backup_and_pitr
+    rules:
+      - alert: PlatformWalArchiveLagWarning
+        expr: (time() - pg_stat_archiver_last_archived_timestamp_seconds) > 120
+        for: 2m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "PostgreSQL WAL archive lag > 2m"
+          description: "Verify pgBackRest destination availability, quota, and credentials."
+
+      - alert: PlatformWalArchiveLagCritical
+        expr: (time() - pg_stat_archiver_last_archived_timestamp_seconds) > 300
+        for: 5m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "PostgreSQL WAL archive lag > 5m (RPO breach risk)"
+          description: "RPO <= 5m SLA at risk. Escalate immediately without removing WAL files."
+
+      - alert: PlatformBackupTooOld
+        expr: (time() - pgbackrest_last_successful_backup_timestamp_seconds) > 93600
+        for: 5m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "Latest verified PostgreSQL backup age > 26h"
+          description: "Check backup.sh schedule and retain last valid backup until resolved."
+
+      - alert: PlatformBackupCheckFailed
+        expr: pgbackrest_last_restore_check_success == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "Backup checksum or isolated restore verification failed"
+          description: "Do not remove prior healthy backups; investigate restore-check.sh logs."
+
+  - name: platform_events_and_realtime
+    rules:
+      - alert: PlatformOutboxOldestEventHigh
+        expr: platform_outbox_oldest_pending_age_seconds > 60
+        for: 2m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "Oldest pending outbox event age > 60s"
+          description: "Inspect outbox relay worker health, Redis Control backpressure, and DLQ."
+
+      - alert: PlatformWsReconnectSpike
+        expr: sum by (app_id, env) (rate(platform_ws_reconnects_total[5m])) > 5 * clamp_min(avg_over_time(sum by (app_id, env) (rate(platform_ws_reconnects_total[5m]))[1h:5m]), 1)
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "WebSocket reconnect rate spiked sharply"
+          description: "Check Redis Pub/Sub health, Nginx timeouts, and API replica restarts."
+
+  - name: platform_payments_and_finance
+    rules:
+      - alert: PlatformPaymentDeliveryLag
+        expr: platform_payment_paid_undelivered_oldest_seconds > 120
+        for: 2m
+        labels:
+          severity: critical
+          team: finance
+        annotations:
+          summary: "Verified paid transaction awaiting delivery > 2m"
+          description: "Inspect outbox delivery consumer and pause suspect fulfillment if needed."
+
+      - alert: PlatformNextPayVerifyDeadlineNear
+        expr: platform_payment_nextpay_unverified_max_age_seconds > 480
+        for: 1m
+        labels:
+          severity: critical
+          team: finance
+        annotations:
+          summary: "NextPay unverified payment approaching 10m verify deadline"
+          description: "Trigger immediate reconciliation before NextPay 600s verification expiry."
+
+      - alert: PlatformFinancialInvariantViolation
+        expr: (platform_payment_reconcile_mismatch_total > 0) or (platform_storage_quota_negative_total > 0)
+        for: 1m
+        labels:
+          severity: critical
+          team: finance
+        annotations:
+          summary: "Financial mismatch or negative quota/balance detected"
+          description: "Halt affected settlement workflow immediately and reconcile against gateway."
+
+  - name: platform_security_signals
+    rules:
+      - alert: PlatformOtpSpike
+        expr: sum by (app_id, env) (rate(platform_otp_verify_failures_total[5m])) > 30
+        for: 3m
+        labels:
+          severity: warning
+          team: security
+        annotations:
+          summary: "Unusual OTP verification failure spike"
+          description: "Review rate limits and Redis Control health without logging OTP values."
+
+      - alert: PlatformRefreshTokenReuseSpike
+        expr: sum by (app_id, env) (rate(platform_refresh_token_reuse_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Refresh token reuse detected"
+          description: "Session family revocation triggered automatically; review audit logs safely."
+
+      - alert: PlatformAuthzDeniedSpike
+        expr: sum by (app_id, env) (rate(http_requests_total{status="403"}[5m])) > 20
+        for: 5m
+        labels:
+          severity: warning
+          team: security
+        annotations:
+          summary: "Elevated HTTP 403 authorization denial spike"
+          description: "Audit permission misconfiguration or potential enumeration/probing."

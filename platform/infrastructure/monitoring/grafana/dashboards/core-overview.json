@@ -1,0 +1,148 @@
+{
+  "title": "Backend Core Platform v4.0 — Overview",
+  "uid": "platform-core-v4-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "utc",
+  "tags": ["platform", "v4", "ops"],
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "app_id",
+        "type": "query",
+        "query": "label_values(http_requests_total, app_id)",
+        "refresh": 1,
+        "includeAll": true,
+        "multi": false
+      },
+      {
+        "name": "env",
+        "type": "query",
+        "query": "label_values(http_requests_total, env)",
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP Request Rate (RPS)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 0},
+      "targets": [
+        {
+          "expr": "sum by (status) (rate(http_requests_total{app_id=~\"$app_id\",env=\"$env\"}[5m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "HTTP 5xx Ratio (%)",
+      "type": "gauge",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 0},
+      "targets": [
+        {
+          "expr": "100 * sum(rate(http_requests_total{app_id=~\"$app_id\",env=\"$env\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total{app_id=~\"$app_id\",env=\"$env\"}[5m])), 1e-9)",
+          "legendFormat": "5xx %"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "API Latency Histogram (p50 / p95 / p99)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{app_id=~\"$app_id\",env=\"$env\"}[5m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{app_id=~\"$app_id\",env=\"$env\"}[5m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{app_id=~\"$app_id\",env=\"$env\"}[5m])))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "DB Pool Utilization (%)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8},
+      "targets": [
+        {
+          "expr": "100 * db_pool_checked_out / clamp_min(db_pool_capacity, 1)",
+          "legendFormat": "pool %"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Outbox Oldest Pending Event (s)",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 8},
+      "targets": [
+        {
+          "expr": "platform_outbox_oldest_pending_age_seconds",
+          "legendFormat": "age (s)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "WAL Archive Lag & Backup Age (s)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 8},
+      "targets": [
+        {
+          "expr": "time() - pg_stat_archiver_last_archived_timestamp_seconds",
+          "legendFormat": "WAL lag"
+        },
+        {
+          "expr": "time() - pgbackrest_last_successful_backup_timestamp_seconds",
+          "legendFormat": "backup age"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "NextPay Unverified Max Age (s)",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [
+        {
+          "expr": "platform_payment_nextpay_unverified_max_age_seconds",
+          "legendFormat": "NextPay age"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Security Signals (OTP Failures & Refresh Reuse)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "targets": [
+        {
+          "expr": "sum(rate(platform_otp_verify_failures_total{app_id=~\"$app_id\",env=\"$env\"}[5m]))",
+          "legendFormat": "OTP failures/s"
+        },
+        {
+          "expr": "sum(rate(platform_refresh_token_reuse_total{app_id=~\"$app_id\",env=\"$env\"}[5m]))",
+          "legendFormat": "Refresh reuse/s"
+        }
+      ]
+    }
+  ]
+}

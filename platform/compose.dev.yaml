@@ -1,0 +1,75 @@
+# Backend Core Platform v4.0 — Development Override
+#
+# Usage (from repo root, SC-17):
+#   docker compose --env-file .env -f platform/compose.yaml -f platform/compose.dev.yaml up --build
+#
+# Binds API and Nginx strictly to 127.0.0.1 for local development only.
+# Data services (postgres, pgbouncer, redis-cache, redis-control) stay internal.
+
+services:
+  api:
+    command:
+      - uvicorn
+      - core.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+    environment:
+      ENVIRONMENT: development
+      DEBUG: "true"
+      DOCS_ENABLED: "true"
+      MOCK_MODE: "true"
+      SANDBOX_MODE: "true"
+      AUTH_MODE: optional
+      ALLOWED_HOSTS: localhost,127.0.0.1,api
+      WEB_ORIGINS: http://localhost:4200,http://127.0.0.1:4200
+      ADMIN_ORIGINS: http://localhost:4300,http://127.0.0.1:4300
+      WS_ALLOWED_ORIGINS: http://localhost:4200,http://localhost:4300
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ../platform/packages:/app/platform/packages:ro
+      - ../platform/src:/app/platform/src:ro
+      - storage_local:/var/lib/platform/storage
+    read_only: false
+    cpus: "1.0"
+    mem_limit: 512m
+
+  worker:
+    environment:
+      ENVIRONMENT: development
+      DEBUG: "true"
+      MOCK_MODE: "true"
+    volumes:
+      - ../platform/packages:/app/platform/packages:ro
+      - ../platform/src:/app/platform/src:ro
+      - storage_local:/var/lib/platform/storage
+    read_only: false
+    cpus: "0.5"
+    mem_limit: 384m
+
+  nginx:
+    environment:
+      CLIENT_DOMAIN: localhost
+      ADMIN_DOMAIN: admin.localhost
+      HEALTH_ALLOW_CIDR: 127.0.0.1/32
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8443:8443"
+    cpus: "0.25"
+    mem_limit: 128m
+
+  postgres:
+    cpus: "1.0"
+    mem_limit: 1g
+
+  redis-cache:
+    cpus: "0.25"
+    mem_limit: 256m
+
+  redis-control:
+    cpus: "0.25"
+    mem_limit: 256m

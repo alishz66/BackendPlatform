@@ -1,0 +1,7 @@
+; Example PgBouncer userlist.txt — DO NOT place real secrets here.
+; Generate SCRAM-SHA-256 verifiers from PostgreSQL pg_authid (rolpassword)
+; and mount at ${SECRETS_DIR}/pgbouncer_userlist.txt (chmod 0400).
+
+"app_runtime" "<REPLACE_WITH_SCRAM_SHA_256_VERIFIER>"
+"pgbouncer_stats" "<REPLACE_WITH_SCRAM_SHA_256_VERIFIER>"
+"pgbouncer_admin" "<REPLACE_WITH_SCRAM_SHA_256_VERIFIER>"

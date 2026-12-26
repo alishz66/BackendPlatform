@@ -1,0 +1,521 @@
+# Backend Core Platform v4.0 — Production Base Compose Stack
+#
+# Invocation (repo root, SC-17 — pass explicit root .env file):
+#   Lightweight core stack:
+#     docker compose --env-file .env -f platform/compose.yaml up -d
+#   Full stack (adds Prometheus, Grafana, Alertmanager, OTel Collector, pgBackRest):
+#     docker compose --env-file .env -f platform/compose.yaml --profile full up -d
+#
+# From inside platform/:
+#   docker compose --env-file ../.env -f compose.yaml up -d
+#
+# Security invariants:
+#   - Zero published ports for postgres, pgbouncer, redis-cache, redis-control.
+#   - Data services reside solely on the `data` network (internal: true).
+#   - All secrets are mounted read-only from *_FILE paths (Docker secrets).
+#   - Non-root execution, resource limits (cpus/mem_limit), JSON log rotation.
+
+name: backend-platform
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-security: &default-security
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  api:
+    image: backend-platform-api:${API_IMAGE_TAG:-4.0.0}
+    build:
+      context: ..
+      dockerfile: platform/infrastructure/docker/Dockerfile.api
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    <<: *default-security
+    cpus: "1.0"
+    mem_limit: 512m
+    logging: *default-logging
+    environment:
+      APP_ID: ${APP_ID:-core}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: "false"
+      DOCS_ENABLED: "false"
+      MOCK_MODE: "false"
+      SANDBOX_MODE: "false"
+      AUTH_MODE: ${AUTH_MODE:-required}
+      CURRENCY: ${CURRENCY:-IRR}
+      ENABLED_MODULES: ${ENABLED_MODULES:-}
+      CHANNELS: ${CHANNELS:-web}
+      PROVIDERS: ${PROVIDERS:-}
+      APP_URL: ${APP_URL:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.20.0.0/16}
+      CORS_MODE: ${CORS_MODE:-same_origin}
+      WEB_ORIGINS: ${WEB_ORIGINS:-}
+      ADMIN_ORIGINS: ${ADMIN_ORIGINS:-}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-}
+      STORAGE_CORS: ${STORAGE_CORS:-}
+      CORS_ALLOW_CREDENTIALS: ${CORS_ALLOW_CREDENTIALS:-true}
+      DB_URL_FILE: /run/secrets/db_url
+      REDIS_CACHE_URL_FILE: /run/secrets/redis_cache_url
+      REDIS_CONTROL_URL_FILE: /run/secrets/redis_control_url
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+      JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
+      SESSION_SECRET_FILE: /run/secrets/session_secret
+      ENCRYPTION_MASTER_KEY_FILE: /run/secrets/encryption_master_key
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      STORAGE_LOCAL_ROOT: /var/lib/platform/storage
+      SYNC_AV_MAX_BYTES: ${SYNC_AV_MAX_BYTES:-26214400}
+      SYNC_AV_TIMEOUT_SEC: ${SYNC_AV_TIMEOUT_SEC:-15}
+      PUSH_ADAPTER_ENABLED: ${PUSH_ADAPTER_ENABLED:-false}
+      AI_ENABLED: ${AI_ENABLED:-false}
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      BRIDGE_ENABLED: ${BRIDGE_ENABLED:-false}
+      OTEL_ENABLED: ${OTEL_ENABLED:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
+    secrets:
+      - db_url
+      - redis_cache_url
+      - redis_control_url
+      - jwt_private_key
+      - jwt_public_key
+      - session_secret
+      - encryption_master_key
+    volumes:
+      - storage_local:/var/lib/platform/storage
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-control:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - proxy
+      - data
+      - egress
+      - monitoring
+
+  worker:
+    image: backend-platform-worker:${WORKER_IMAGE_TAG:-4.0.0}
+    build:
+      context: ..
+      dockerfile: platform/infrastructure/docker/Dockerfile.worker
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    <<: *default-security
+    cpus: "1.0"
+    mem_limit: 512m
+    logging: *default-logging
+    environment:
+      APP_ID: ${APP_ID:-core}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: "false"
+      MOCK_MODE: "false"
+      DB_URL_FILE: /run/secrets/db_url
+      REDIS_CACHE_URL_FILE: /run/secrets/redis_cache_url
+      REDIS_CONTROL_URL_FILE: /run/secrets/redis_control_url
+      ENCRYPTION_MASTER_KEY_FILE: /run/secrets/encryption_master_key
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      STORAGE_LOCAL_ROOT: /var/lib/platform/storage
+      SYNC_AV_MAX_BYTES: ${SYNC_AV_MAX_BYTES:-26214400}
+      SYNC_AV_TIMEOUT_SEC: ${SYNC_AV_TIMEOUT_SEC:-15}
+      PUSH_ADAPTER_ENABLED: ${PUSH_ADAPTER_ENABLED:-false}
+      AI_ENABLED: ${AI_ENABLED:-false}
+      BRIDGE_ENABLED: ${BRIDGE_ENABLED:-false}
+      OTEL_ENABLED: ${OTEL_ENABLED:-false}
+    secrets:
+      - db_url
+      - redis_cache_url
+      - redis_control_url
+      - encryption_master_key
+    volumes:
+      - storage_local:/var/lib/platform/storage
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-control:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/worker.healthy || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - data
+      - egress
+      - monitoring
+
+  postgres:
+    build:
+      context: ./infrastructure/postgres
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    user: "999:999"
+    <<: *default-security
+    cpus: "2.0"
+    mem_limit: 2g
+    logging: *default-logging
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - archive_command=/bin/true
+      - -c
+      - max_wal_senders=5
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - log_statement=ddl
+      - -c
+      - password_encryption=scram-sha-256
+    environment:
+      POSTGRES_DB: ${APP_DB_NAME:-platform_app}
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    secrets:
+      - postgres_superuser_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-roles.sql.template:/docker-entrypoint-initdb.d/10-init-roles.sql.template:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d ${APP_DB_NAME:-platform_app}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - data
+      - monitoring
+
+  pgbouncer:
+    image: edoburu/pgbouncer:1.23.1-p3
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 128m
+    logging: *default-logging
+    volumes:
+      - ./infrastructure/postgres/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ${SECRETS_DIR:-../secrets}/pgbouncer_userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 6432 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - data
+      - monitoring
+
+  redis-cache:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 320m
+    logging: *default-logging
+    command: ["redis-server", "/etc/redis/redis-cache.conf"]
+    volumes:
+      - ./infrastructure/redis/redis-cache.conf:/etc/redis/redis-cache.conf:ro
+      - ${SECRETS_DIR:-../secrets}/redis_cache_users.acl:/etc/redis/users.acl:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qE 'PONG|NOAUTH'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - data
+      - monitoring
+
+  redis-control:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 640m
+    logging: *default-logging
+    command: ["redis-server", "/etc/redis/redis-control.conf"]
+    volumes:
+      - ./infrastructure/redis/redis-control.conf:/etc/redis/redis-control.conf:ro
+      - ${SECRETS_DIR:-../secrets}/redis_control_users.acl:/etc/redis/users.acl:ro
+      - redis_control_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qE 'PONG|NOAUTH'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - data
+      - monitoring
+
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+      - /var/cache/nginx:size=32m,noexec,nosuid,nodev
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 128m
+    logging: *default-logging
+    ports:
+      - "${NGINX_HTTP_PORT:-80}:8080"
+      - "${NGINX_HTTPS_PORT:-443}:8443"
+    environment:
+      CLIENT_DOMAIN: ${CLIENT_DOMAIN:-app.invalid}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-admin.invalid}
+      UPLOAD_MAX_BODY_SIZE: ${UPLOAD_MAX_BODY_SIZE:-50m}
+      HEALTH_ALLOW_CIDR: ${HEALTH_ALLOW_CIDR:-10.0.0.0/8}
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infrastructure/nginx/client.conf.template:/etc/nginx/templates/client.conf.template:ro
+      - ./infrastructure/nginx/admin.conf.template:/etc/nginx/templates/admin.conf.template:ro
+      - storage_local:/var/lib/platform/storage:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - edge
+      - proxy
+
+  # --- Optional Full Profile: Observability & PITR Backup ---
+
+  prometheus:
+    profiles: ["full"]
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 512m
+    logging: *default-logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-lifecycle
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - monitoring
+
+  grafana:
+    profiles: ["full"]
+    image: grafana/grafana-oss:11.3.1
+    restart: unless-stopped
+    user: "472:472"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 256m
+    logging: *default-logging
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_PATHS_DATA: /var/lib/grafana
+    secrets:
+      - grafana_admin_password
+    volumes:
+      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - monitoring
+
+  alertmanager:
+    profiles: ["full"]
+    image: prom/alertmanager:v0.27.0
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    <<: *default-security
+    cpus: "0.25"
+    mem_limit: 128m
+    logging: *default-logging
+    command:
+      - --storage.path=/alertmanager
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ${SECRETS_DIR:-../secrets}/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9093/-/healthy || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - monitoring
+      - egress
+
+  otel-collector:
+    profiles: ["full"]
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 256m
+    logging: *default-logging
+    command: ["--config=/etc/otelcol/otel-collector.yaml"]
+    volumes:
+      - ./infrastructure/monitoring/otel-collector.yaml:/etc/otelcol/otel-collector.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:13133/ || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - monitoring
+
+  pgbackrest:
+    profiles: ["full"]
+    build:
+      context: ./infrastructure/postgres
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    user: "999:999"
+    <<: *default-security
+    cpus: "0.5"
+    mem_limit: 256m
+    logging: *default-logging
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["while true; do sleep 3600; done"]
+    environment:
+      PGBACKREST_STANZA: ${PGBACKREST_STANZA:-platform}
+      PGBACKREST_REPO1_CIPHER_PASS_FILE: /run/secrets/pgbackrest_cipher_pass
+    secrets:
+      - pgbackrest_cipher_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:ro
+      - pgbackrest_repo:/var/lib/pgbackrest
+      - ./infrastructure/backup/pgbackrest.conf.template:/etc/pgbackrest/pgbackrest.conf.template:ro
+      - ./infrastructure/backup/backup.sh:/usr/local/bin/backup.sh:ro
+      - ./infrastructure/backup/restore-check.sh:/usr/local/bin/restore-check.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -r /etc/pgbackrest/pgbackrest.conf.template"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    networks:
+      - data
+      - egress
+
+networks:
+  edge:
+    driver: bridge
+  proxy:
+    driver: bridge
+    internal: true
+  data:
+    driver: bridge
+    internal: true
+  egress:
+    driver: bridge
+  monitoring:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_control_data:
+  storage_local:
+  pgbackrest_repo:
+  prometheus_data:
+  grafana_data:
+  alertmanager_data:
+
+secrets:
+  db_url:
+    file: ${SECRETS_DIR:-../secrets}/db_url
+  redis_cache_url:
+    file: ${SECRETS_DIR:-../secrets}/redis_cache_url
+  redis_control_url:
+    file: ${SECRETS_DIR:-../secrets}/redis_control_url
+  jwt_private_key:
+    file: ${SECRETS_DIR:-../secrets}/jwt_private_key.pem
+  jwt_public_key:
+    file: ${SECRETS_DIR:-../secrets}/jwt_public_key.pem
+  session_secret:
+    file: ${SECRETS_DIR:-../secrets}/session_secret
+  encryption_master_key:
+    file: ${SECRETS_DIR:-../secrets}/encryption_master_key
+  postgres_superuser_password:
+    file: ${SECRETS_DIR:-../secrets}/postgres_superuser_password
+  grafana_admin_password:
+    file: ${SECRETS_DIR:-../secrets}/grafana_admin_password
+  pgbackrest_cipher_pass:
+    file: ${SECRETS_DIR:-../secrets}/pgbackrest_cipher_pass

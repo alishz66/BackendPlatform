@@ -1,0 +1,183 @@
+# Backend Core Platform v4.0 — Ephemeral Isolated Test Stack
+#
+# Usage (from repo root, SC-17):
+#   docker compose --env-file .env.example -f platform/compose.test.yaml up --abort-on-container-exit
+#
+# Runs entirely on tmpfs inside an internal network with ZERO published host ports.
+# Mock/sandbox mode enabled; zero real SMS, SMTP, payment, or paid AI calls.
+
+name: backend-platform-test
+
+services:
+  api-test:
+    build:
+      context: ..
+      dockerfile: platform/infrastructure/docker/Dockerfile.api
+    user: "10001:10001"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "1.0"
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /var/lib/platform/storage:size=128m,noexec,nosuid,nodev
+    environment:
+      APP_ID: test_core
+      ENVIRONMENT: test
+      DEBUG: "false"
+      DOCS_ENABLED: "false"
+      MOCK_MODE: "true"
+      SANDBOX_MODE: "true"
+      AUTH_MODE: required
+      PUSH_ADAPTER_ENABLED: "false"
+      AI_ENABLED: "false"
+      MCP_ENABLED: "false"
+      BRIDGE_ENABLED: "false"
+      SYNC_AV_MAX_BYTES: "26214400"
+      SYNC_AV_TIMEOUT_SEC: "15"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-control:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - test_net
+
+  postgres:
+    build:
+      context: ./infrastructure/postgres
+      dockerfile: Dockerfile
+    user: "999:999"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "1.0"
+    mem_limit: 768m
+    tmpfs:
+      - /var/lib/postgresql/data:size=512m
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - password_encryption=scram-sha-256
+    environment:
+      POSTGRES_DB: platform_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/test_pg_password
+    secrets:
+      - test_pg_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d platform_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - test_net
+
+  pgbouncer:
+    image: edoburu/pgbouncer:1.23.1-p3
+    user: "1000:1000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.25"
+    mem_limit: 64m
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    volumes:
+      - ./infrastructure/postgres/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ${TEST_SECRETS_DIR:-../secrets-test}/pgbouncer_userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 6432 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - test_net
+
+  redis-cache:
+    image: redis:7.4-alpine
+    user: "999:999"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.25"
+    mem_limit: 128m
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    command: ["redis-server", "/etc/redis/redis-cache.conf"]
+    volumes:
+      - ./infrastructure/redis/redis-cache.conf:/etc/redis/redis-cache.conf:ro
+      - ${TEST_SECRETS_DIR:-../secrets-test}/redis_cache_users.acl:/etc/redis/users.acl:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qE 'PONG|NOAUTH'"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - test_net
+
+  redis-control:
+    image: redis:7.4-alpine
+    user: "999:999"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: "0.25"
+    mem_limit: 128m
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+      - /data:size=128m,noexec,nosuid,nodev
+    command: ["redis-server", "/etc/redis/redis-control.conf"]
+    volumes:
+      - ./infrastructure/redis/redis-control.conf:/etc/redis/redis-control.conf:ro
+      - ${TEST_SECRETS_DIR:-../secrets-test}/redis_control_users.acl:/etc/redis/users.acl:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qE 'PONG|NOAUTH'"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - test_net
+
+networks:
+  test_net:
+    driver: bridge
+    internal: true
+
+secrets:
+  test_pg_password:
+    file: ${TEST_SECRETS_DIR:-../secrets-test}/postgres_test_password

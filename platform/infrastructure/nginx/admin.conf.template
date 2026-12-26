@@ -1,0 +1,88 @@
+# Backend Core Platform v4.0 — Admin Virtual Host (admin.{domain})
+# Exposes ONLY /api/v1/admin (incl. admin WSS) and restricted health probes.
+# Single-owner CORS (ADR-03): outer ASGI middleware owns cross-origin headers.
+
+server {
+    listen 8080;
+    listen [::]:8080;
+    server_name ${ADMIN_DOMAIN};
+
+    server_tokens off;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # Hard-block internal service endpoints and raw metrics
+    location ^~ /api/v1/internal/ {
+        return 404;
+    }
+
+    location = /metrics {
+        return 404;
+    }
+
+    # Restricted health probes only (allowlisted CIDRs / internal network)
+    location = /api/v1/health/live {
+        allow ${HEALTH_ALLOW_CIDR};
+        deny all;
+        proxy_pass http://api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $http_x_request_id;
+        access_log off;
+    }
+
+    location = /api/v1/health/ready {
+        allow ${HEALTH_ALLOW_CIDR};
+        deny all;
+        proxy_pass http://api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $http_x_request_id;
+    }
+
+    # Admin WebSocket endpoint
+    location = /api/v1/admin/realtime/ws {
+        proxy_pass http://api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $http_x_request_id;
+        proxy_read_timeout 90s;
+        proxy_send_timeout 90s;
+        proxy_buffering off;
+    }
+
+    # Admin API surface only (optional VPN/office IP allowlist recommended)
+    location ^~ /api/v1/admin/ {
+        # allow ${ADMIN_ALLOW_CIDR};
+        # deny all;
+        limit_req zone=api_general burst=30 nodelay;
+        client_max_body_size 1m;
+        proxy_pass http://api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $http_x_request_id;
+        proxy_set_header traceparent $http_traceparent;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 45s;
+        proxy_send_timeout 30s;
+    }
+
+    # Deny all non-admin routes on the admin host
+    location / {
+        return 404;
+    }
+}
