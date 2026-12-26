@@ -251,7 +251,7 @@
 
 ### Wave 4 — Generic Payment Infrastructure *(Codex Phase 4: `STAGE 10, 13 [billing]`)*
 
-- [ ] **T-4.1 — Payment Intents, 3 Provider Adapters, Reconciliation & Refunds (`billing` 11 ops)**
+- [x] **T-4.1 — Payment Intents, 3 Provider Adapters, Reconciliation & Refunds (`billing` 11 ops)**
   - **Stages:** `STAGE 10`, `STAGE 13` (billing subset)
   - **Prerequisites:** `T-3.5`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)
