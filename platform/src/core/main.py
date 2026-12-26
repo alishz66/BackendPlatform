@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+import time
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, FastAPI
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from audit import AuditService
+from cache.clients import RedisControlClient
 from configuration import Settings, load_settings, validate_module_secrets
 from feature_flags import FeatureFlagService
 from platform_core.context import (
@@ -17,16 +22,87 @@ from platform_core.context import (
     sanitize_request_id,
     set_request_id,
 )
-from platform_core.errors import (
-    ServiceUnavailableError,
-    register_exception_handlers,
-)
+from platform_core.errors import ServiceUnavailableError, register_exception_handlers
 from platform_core.ports import HealthCheckPort
 from platform_core.schemas import Config, Error, Ok
+from platform_observability import MetricsRegistry
 from registry import ModuleManifest, ModuleRegistry, build_core_registry
+from security import (
+    DEFAULT_MAX_BODY_BYTES,
+    CORSMiddleware,
+    MaxBodyBytesMiddleware,
+    SecurityHeadersMiddleware,
+    TrustedHostAndProxyMiddleware,
+)
 
 API_PREFIX = "/api/v1"
 logger = logging.getLogger("core.main")
+
+
+class RequestIDAndMetricsMiddleware:
+    """Outermost pure-ASGI middleware binding Request-ID and recording low-cardinality metrics."""
+
+    def __init__(self, app: ASGIApp, *, metrics: MetricsRegistry) -> None:
+        self.app = app
+        self.metrics = metrics
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        req_headers = Headers(scope=scope)
+        req_id = sanitize_request_id(req_headers.get(DEFAULT_REQUEST_ID_HEADER))
+        token = set_request_id(req_id)
+        started_at = time.perf_counter()
+        status_code = 500
+        response_started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal status_code, response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+                status_code = int(message.get("status", 500))
+                headers = MutableHeaders(scope=message)
+                headers[DEFAULT_REQUEST_ID_HEADER] = req_id
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception as exc:
+            # Defense-in-depth fallback; never leak tracebacks or raw exception messages.
+            logger.error(
+                "unhandled_middleware_exception",
+                extra={"exception_type": type(exc).__name__, "request_id": req_id},
+            )
+            if response_started:
+                raise
+            response = JSONResponse(
+                status_code=500,
+                content=Error(
+                    code="INTERNAL_ERROR",
+                    message="An internal error occurred.",
+                    request_id=req_id,
+                ).model_dump(exclude_none=True),
+                headers={
+                    DEFAULT_REQUEST_ID_HEADER: req_id,
+                    "Cache-Control": "no-store",
+                },
+            )
+            status_code = 500
+            await response(scope, receive, send)
+        finally:
+            duration = time.perf_counter() - started_at
+            route = scope.get("route")
+            route_path = getattr(route, "path", None)
+            route_template = route_path if isinstance(route_path, str) else "unmatched"
+            self.metrics.record_http_request(
+                route_template=route_template,
+                method=str(scope.get("method", "UNKNOWN")),
+                status=status_code,
+                duration_seconds=duration,
+            )
+            reset_request_id(token)
 
 
 def _effective_enabled_ids(settings: Settings, registry: ModuleRegistry) -> tuple[str, ...]:
@@ -98,11 +174,22 @@ def create_app(
     settings: Settings | None = None,
     registry: ModuleRegistry | None = None,
     feature_flags: FeatureFlagService | None = None,
+    *,
+    metrics: MetricsRegistry | None = None,
+    audit_service: AuditService | None = None,
+    redis_control: RedisControlClient | None = None,
+    max_body_bytes: int = DEFAULT_MAX_BODY_BYTES,
+    trusted_proxy_ips: Sequence[str] = (),
 ) -> FastAPI:
     """Create the core ASGI app booting cleanly with zero business modules."""
     active_settings = settings or load_settings()
     active_registry = registry or build_core_registry()
     active_flags = feature_flags or FeatureFlagService()
+    active_metrics = metrics or MetricsRegistry(
+        app_id=active_settings.app_id,
+        env=active_settings.environment,
+        version="4.0.0",
+    )
 
     enabled_ids = _effective_enabled_ids(active_settings, active_registry)
     enabled_manifests = active_registry.resolve_order(enabled_ids)
@@ -143,36 +230,39 @@ def create_app(
     app.state.registry = active_registry
     app.state.feature_flags = active_flags
     app.state.enabled_modules = [m.module_id for m in enabled_manifests]
+    app.state.metrics = active_metrics
+    app.state.audit_service = audit_service
+    app.state.redis_control = redis_control
 
     register_exception_handlers(app)
 
-    @app.middleware("http")
-    async def request_id_middleware(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        req_id = sanitize_request_id(request.headers.get(DEFAULT_REQUEST_ID_HEADER))
-        token = set_request_id(req_id)
-        try:
-            response = await call_next(request)
-        except Exception as exc:
-            # Defense-in-depth fallback; never leak tracebacks or raw exception messages.
-            logger.error(
-                "unhandled_middleware_exception",
-                extra={"exception_type": type(exc).__name__, "request_id": req_id},
-            )
-            response = JSONResponse(
-                status_code=500,
-                content=Error(
-                    code="INTERNAL_ERROR",
-                    message="An internal error occurred.",
-                    request_id=req_id,
-                ).model_dump(exclude_none=True),
-            )
-        finally:
-            reset_request_id(token)
-        response.headers[DEFAULT_REQUEST_ID_HEADER] = req_id
-        return response
+    # Starlette executes add_middleware LIFO: last added runs first (outermost).
+    # Effective request order: Request-ID -> CORS -> SecurityHeaders -> MaxBodyBytes -> TrustedHost.
+    app.add_middleware(
+        TrustedHostAndProxyMiddleware,
+        allowed_hosts=active_settings.allowed_hosts,
+        trusted_proxy_ips=trusted_proxy_ips,
+    )
+    app.add_middleware(
+        MaxBodyBytesMiddleware,
+        max_body_bytes=max_body_bytes,
+    )
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        is_production=active_settings.environment == "production",
+        trusted_proxy_ips=trusted_proxy_ips,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        web_origins=active_settings.web_origins,
+        admin_origins=active_settings.admin_origins,
+        ws_allowed_origins=active_settings.ws_allowed_origins,
+        allow_credentials=active_settings.cors_allow_credentials,
+    )
+    app.add_middleware(
+        RequestIDAndMetricsMiddleware,
+        metrics=active_metrics,
+    )
 
     app.include_router(_build_core_router(active_settings, enabled_manifests, health_checks))
     active_registry.mount_routers(app, enabled_manifests)

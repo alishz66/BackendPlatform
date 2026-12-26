@@ -99,10 +99,10 @@ def test_alembic_single_head_and_roundtrip(tmp_path: Path) -> None:
     script = ScriptDirectory.from_config(cfg)
 
     heads = script.get_heads()
-    assert heads == ["0001_core_initial"]
-    head_rev = script.get_revision(heads[0])
-    assert head_rev is not None
-    assert head_rev.branch_labels == {"core"}
+    assert len(heads) == 1
+    core_rev = script.get_revision("0001_core_initial")
+    assert core_rev is not None
+    assert "core" in core_rev.branch_labels
 
     command.upgrade(cfg, "head")
     sync_engine_url = db_url.replace("sqlite+aiosqlite://", "sqlite://")

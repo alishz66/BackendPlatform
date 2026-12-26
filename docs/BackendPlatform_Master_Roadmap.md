@@ -107,7 +107,7 @@
 
 ### Wave 2 — Security, Auth/Sessions/MFA & Admin/Ops APIs *(Codex Phase 2: `STAGE 05, 06, 13 [core+ops]`)*
 
-- [ ] **T-2.1 — Security Middleware, Single-Owner CORS, CSRF, Audit & Observability Core**
+- [x] **T-2.1 — Security Middleware, Single-Owner CORS, CSRF, Audit & Observability Core**
   - **Stages:** `STAGE 05`, `STAGE 18` (app instrumentation core)
   - **Prerequisites:** `T-1.1`, `T-1.2`, `T-1.3`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)
