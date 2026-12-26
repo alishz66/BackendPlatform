@@ -200,7 +200,7 @@
     - `.venv\Scripts\pytest.exe tests/integration/test_storage_v4.py -q` passes (`0 unexpected HTTP 5xx`).
     - Verify V4 `Upload`/`File` schemas have ZERO extra keys; `size=0`/`size=-5` rejected `422`; duplicate root folder names blocked; `> SYNC_AV_MAX_BYTES` rejected cleanly from sync confirm (directed to async route); `scan_state != clean` blocks `GET /files/{id}` (`409`/`423`); user A cannot access user B's files.
 
-- [ ] **T-3.3b — File Manager V4.1a (Async `202`, Metadata, Folders, Quotas, Admin & Internal)** *(split per HITL A3)*
+- [x] **T-3.3b — File Manager V4.1a (Async `202`, Metadata, Folders, Quotas, Admin & Internal)** *(split per HITL A3)*
   - **Stages:** `STAGE 11` (V4.1a), `STAGE 13` (storage admin subset)
   - **Prerequisites:** `T-3.3a`
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`, after `T-3.3a`)
