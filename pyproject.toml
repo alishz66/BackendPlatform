@@ -1,0 +1,115 @@
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "backend-core-platform"
+version = "4.0.0"
+description = "Reusable, business-independent Python Backend Core Platform (v4.0)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "sqlalchemy[asyncio]>=2.0.35",
+    "alembic>=1.14.0",
+    "aiosqlite>=0.20.0",
+    "httpx>=0.27.0",
+    "argon2-cffi>=23.1.0",
+    "pyjwt[crypto]>=2.9.0",
+    "redis>=5.1.0",
+    "pyotp>=2.9.0",
+    "pyyaml>=6.0.2",
+    "prometheus-client>=0.21.0",
+    "jsonschema>=4.23.0",
+    "uvicorn>=0.32.0",
+]
+
+[project.optional-dependencies]
+pg = [
+    "asyncpg>=0.30.0",
+    "pgvector>=0.3.6",
+]
+s3 = [
+    "aiobotocore>=2.15.0",
+    "boto3>=1.35.0",
+]
+ai = [
+    "openai>=1.55.0",
+    "anthropic>=0.40.0",
+]
+mcp = [
+    "mcp>=1.2.0",
+]
+media = [
+    "pillow>=11.0.0",
+    "pypdf>=5.1.0",
+]
+otel = [
+    "opentelemetry-api>=1.28.0",
+    "opentelemetry-sdk>=1.28.0",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "types-PyYAML>=6.0.12",
+]
+
+[tool.setuptools]
+# IMPORTANT: Import roots are `platform/packages` and `platform/src`.
+# Do NOT add `platform/__init__.py`, which would shadow Python stdlib `platform`.
+package-dir = { "platform_core" = "platform/packages/platform_core", "core" = "platform/src/core", "configuration" = "platform/src/configuration", "registry" = "platform/src/registry", "feature_flags" = "platform/src/feature_flags" }
+packages = ["platform_core", "core", "configuration", "registry", "feature_flags"]
+
+[tool.pytest.ini_options]
+# Clean import roots prevent shadowing Python stdlib `platform`.
+pythonpath = ["platform/src", "platform/packages"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["default"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["platform/packages", "platform/src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "platform_core",
+    "core",
+    "configuration",
+    "registry",
+    "feature_flags",
+]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = ["platform/packages", "platform/src"]
+explicit_package_bases = true
+namespace_packages = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+strict_equality = true
+ignore_missing_imports = true
+files = [
+    "platform/packages",
+    "platform/src",
+]
+
+[[tool.mypy.overrides]]
+module = ["platform_core", "platform_core.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_decorators = true
+warn_return_any = true

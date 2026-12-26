@@ -1,0 +1,70 @@
+"""Shared zero-network, business-independent primitives for BackendPlatform."""
+
+from platform_core.clock import Clock, SystemClock, ensure_utc, format_rfc3339, utc_now
+from platform_core.context import (
+    DEFAULT_REQUEST_ID_HEADER,
+    generate_request_id,
+    get_request_id,
+    reset_request_id,
+    set_request_id,
+)
+from platform_core.errors import (
+    AppError,
+    ConfigError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ProductionGuardrailError,
+    SecretConflictError,
+    ServiceUnavailableError,
+    StartupError,
+    UnauthorizedError,
+    ValidationAppError,
+    register_exception_handlers,
+)
+from platform_core.ports import (
+    EncryptionProvider,
+    HealthCheckPort,
+    HealthCheckResult,
+    JobsReadPort,
+    NotificationsReadPort,
+    OpsMetricsPort,
+)
+from platform_core.schemas import AuthMode, Config, CursorPage, Error, FieldError, Ok
+
+__all__ = [
+    "DEFAULT_REQUEST_ID_HEADER",
+    "AppError",
+    "AuthMode",
+    "Clock",
+    "Config",
+    "ConfigError",
+    "ConflictError",
+    "CursorPage",
+    "EncryptionProvider",
+    "Error",
+    "FieldError",
+    "ForbiddenError",
+    "HealthCheckPort",
+    "HealthCheckResult",
+    "JobsReadPort",
+    "NotFoundError",
+    "NotificationsReadPort",
+    "Ok",
+    "OpsMetricsPort",
+    "ProductionGuardrailError",
+    "SecretConflictError",
+    "ServiceUnavailableError",
+    "StartupError",
+    "SystemClock",
+    "UnauthorizedError",
+    "ValidationAppError",
+    "ensure_utc",
+    "format_rfc3339",
+    "generate_request_id",
+    "get_request_id",
+    "register_exception_handlers",
+    "reset_request_id",
+    "set_request_id",
+    "utc_now",
+]

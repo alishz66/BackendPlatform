@@ -39,7 +39,7 @@
 
 ### Wave 1 — Foundation, Database, Dual Redis & Infrastructure Templates *(Codex Phase 1: `STAGE 00–04, 07`)*
 
-- [ ] **T-1.1 — Core Foundation, Typed Config, 13-Element Registry & Feature Flags**
+- [x] **T-1.1 — Core Foundation, Typed Config, 13-Element Registry & Feature Flags**
   - **Stages:** `STAGE 00`, `STAGE 01`, `STAGE 03`
   - **Prerequisites:** None (Wave 1 entry; run sequentially before `T-1.2`..`T-1.4`)
   - **Model Tier:** `inherit` | **Execution Mode:** Sequential (`Workspace: inherit`)
