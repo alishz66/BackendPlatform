@@ -1,7 +1,7 @@
 {
   "label": "LOCAL_SQLITE_ONLY",
   "disclaimer": "Measured locally against FastAPI ASGI transport + temporary SQLite WAL + in-memory Redis + mocked external providers (SC-10). Production PostgreSQL/PgBouncer/Redis/Nginx load verification remains EXTERNAL_VERIFICATION_REQUIRED.",
-  "executed_at_utc": "2026-12-26T21:32:39.436442Z",
+  "executed_at_utc": "2026-12-26T21:54:58.657561Z",
   "environment": {
     "os": "Windows-10-10.0.17763-SP0",
     "python_version": "3.13.3",
@@ -22,8 +22,8 @@
       "vus": 10,
       "requests_per_vu": 10,
       "total_requests": 100,
-      "wall_seconds": 3.1015,
-      "rps": 32.24,
+      "wall_seconds": 3.2334,
+      "rps": 30.93,
       "mix_counts": {
         "read": 70,
         "write": 20,
@@ -31,35 +31,35 @@
       },
       "read": {
         "count": 70,
-        "min_ms": 20.986,
-        "p50_ms": 342.702,
-        "p95_ms": 608.688,
-        "p99_ms": 711.313,
-        "max_ms": 743.396
+        "min_ms": 20.843,
+        "p50_ms": 338.703,
+        "p95_ms": 638.234,
+        "p99_ms": 729.4,
+        "max_ms": 742.704
       },
       "write": {
         "count": 20,
-        "min_ms": 39.736,
-        "p50_ms": 180.367,
-        "p95_ms": 791.12,
-        "p99_ms": 881.304,
-        "max_ms": 903.85
+        "min_ms": 40.764,
+        "p50_ms": 243.788,
+        "p95_ms": 736.621,
+        "p99_ms": 776.666,
+        "max_ms": 786.678
       },
       "sensitive": {
         "count": 10,
-        "min_ms": 29.359,
-        "p50_ms": 32.848,
-        "p95_ms": 38.243,
-        "p99_ms": 40.13,
-        "max_ms": 40.602
+        "min_ms": 33.232,
+        "p50_ms": 37.748,
+        "p95_ms": 71.808,
+        "p99_ms": 79.738,
+        "max_ms": 81.72
       },
       "overall": {
         "count": 100,
-        "min_ms": 20.986,
-        "p50_ms": 158.963,
-        "p95_ms": 628.463,
-        "p99_ms": 786.374,
-        "max_ms": 903.85
+        "min_ms": 20.843,
+        "p50_ms": 237.816,
+        "p95_ms": 643.532,
+        "p99_ms": 743.144,
+        "max_ms": 786.678
       },
       "status_counts": {
         "200": 90,
@@ -77,8 +77,8 @@
       "vus": 50,
       "requests_per_vu": 6,
       "total_requests": 300,
-      "wall_seconds": 9.207,
-      "rps": 32.58,
+      "wall_seconds": 9.2567,
+      "rps": 32.41,
       "mix_counts": {
         "read": 210,
         "write": 60,
@@ -86,35 +86,35 @@
       },
       "read": {
         "count": 210,
-        "min_ms": 20.99,
-        "p50_ms": 811.048,
-        "p95_ms": 2567.708,
-        "p99_ms": 3433.157,
-        "max_ms": 4158.637
+        "min_ms": 20.886,
+        "p50_ms": 936.403,
+        "p95_ms": 2569.094,
+        "p99_ms": 3200.904,
+        "max_ms": 3298.438
       },
       "write": {
         "count": 60,
-        "min_ms": 35.846,
-        "p50_ms": 2331.665,
-        "p95_ms": 4734.15,
-        "p99_ms": 5068.395,
-        "max_ms": 5212.104
+        "min_ms": 35.329,
+        "p50_ms": 2374.835,
+        "p95_ms": 4929.852,
+        "p99_ms": 5273.797,
+        "max_ms": 5493.59
       },
       "sensitive": {
         "count": 30,
-        "min_ms": 25.692,
-        "p50_ms": 271.524,
-        "p95_ms": 1169.725,
-        "p99_ms": 1483.288,
-        "max_ms": 1567.537
+        "min_ms": 28.159,
+        "p50_ms": 242.512,
+        "p95_ms": 1317.155,
+        "p99_ms": 1517.933,
+        "max_ms": 1591.809
       },
       "overall": {
         "count": 300,
-        "min_ms": 20.99,
-        "p50_ms": 1055.325,
-        "p95_ms": 3447.063,
-        "p99_ms": 4727.626,
-        "max_ms": 5212.104
+        "min_ms": 20.886,
+        "p50_ms": 1169.724,
+        "p95_ms": 3195.899,
+        "p99_ms": 4922.063,
+        "max_ms": 5493.59
       },
       "status_counts": {
         "200": 270,
@@ -132,8 +132,8 @@
       "vus": 100,
       "requests_per_vu": 4,
       "total_requests": 400,
-      "wall_seconds": 12.0313,
-      "rps": 33.25,
+      "wall_seconds": 12.7367,
+      "rps": 31.41,
       "mix_counts": {
         "read": 280,
         "write": 80,
@@ -141,35 +141,35 @@
       },
       "read": {
         "count": 280,
-        "min_ms": 21.212,
-        "p50_ms": 2044.366,
-        "p95_ms": 5342.602,
-        "p99_ms": 6567.617,
-        "max_ms": 6881.777
+        "min_ms": 21.017,
+        "p50_ms": 1826.665,
+        "p95_ms": 5503.874,
+        "p99_ms": 6827.595,
+        "max_ms": 8240.178
       },
       "write": {
         "count": 80,
-        "min_ms": 42.799,
-        "p50_ms": 3346.212,
-        "p95_ms": 7263.225,
-        "p99_ms": 8204.656,
-        "max_ms": 8267.325
+        "min_ms": 48.018,
+        "p50_ms": 3634.231,
+        "p95_ms": 7855.615,
+        "p99_ms": 8817.57,
+        "max_ms": 9059.121
       },
       "sensitive": {
         "count": 40,
-        "min_ms": 29.783,
-        "p50_ms": 328.361,
-        "p95_ms": 2545.208,
-        "p99_ms": 3574.383,
-        "max_ms": 4103.037
+        "min_ms": 28.455,
+        "p50_ms": 302.828,
+        "p95_ms": 2418.049,
+        "p99_ms": 2889.655,
+        "max_ms": 2948.897
       },
       "overall": {
         "count": 400,
-        "min_ms": 21.212,
-        "p50_ms": 2087.463,
-        "p95_ms": 5943.471,
-        "p99_ms": 7260.085,
-        "max_ms": 8267.325
+        "min_ms": 21.017,
+        "p50_ms": 1913.519,
+        "p95_ms": 6364.716,
+        "p99_ms": 7875.229,
+        "max_ms": 9059.121
       },
       "status_counts": {
         "200": 360,
@@ -186,11 +186,11 @@
   ],
   "websocket_delivery_latency": {
     "count": 20,
-    "min_ms": 3.738,
-    "p50_ms": 4.352,
-    "p95_ms": 5.671,
-    "p99_ms": 5.696,
-    "max_ms": 5.703,
+    "min_ms": 4.747,
+    "p50_ms": 6.144,
+    "p95_ms": 7.217,
+    "p99_ms": 7.455,
+    "max_ms": 7.514,
     "target_p95_ms": 1000.0,
     "meets_target": true
   }

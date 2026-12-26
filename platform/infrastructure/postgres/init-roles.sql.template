@@ -71,3 +71,19 @@ ALTER DEFAULT PRIVILEGES FOR ROLE __APP_MIGRATOR_ROLE__ IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO __APP_RUNTIME_ROLE__;
 ALTER DEFAULT PRIVILEGES FOR ROLE __APP_MIGRATOR_ROLE__ IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO __APP_RUNTIME_ROLE__;
+
+-- Append-only enforcement (MOD-04): runtime must never mutate or delete audit_log or payment_events.
+-- Guarded with to_regclass so fresh DB bootstrap succeeds before Alembic migrations create the tables.
+-- Note: PostgreSQL ALTER DEFAULT PRIVILEGES applies schema-wide and cannot exclude specific table names,
+-- so after running Alembic migrations (e.g., 0002_audit / billing migrations), re-apply:
+--   REVOKE UPDATE, DELETE ON TABLE audit_log, payment_events FROM __APP_RUNTIME_ROLE__;
+DO $$
+BEGIN
+    IF to_regclass('public.audit_log') IS NOT NULL THEN
+        EXECUTE 'REVOKE UPDATE, DELETE ON TABLE public.audit_log FROM __APP_RUNTIME_ROLE__';
+    END IF;
+    IF to_regclass('public.payment_events') IS NOT NULL THEN
+        EXECUTE 'REVOKE UPDATE, DELETE ON TABLE public.payment_events FROM __APP_RUNTIME_ROLE__';
+    END IF;
+END
+$$;

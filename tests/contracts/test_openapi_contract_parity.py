@@ -130,7 +130,7 @@ def test_live_fastapi_app_matches_all_85_v4_operations_and_schemas() -> None:
     report = diff_mod.diff_live_openapi(live, baseline, api_prefix="/api/v1")
     assert report.ok, f"Live OpenAPI drift: {report.errors}"
     assert report.summary["matched_v4_operations"] == 85
-    assert report.summary["additive_operations"] == 34
+    assert report.summary["additive_operations"] == 35
 
     # Verify zero breaking drift on protected V4 schemas.
     b_schemas = baseline["components"]["schemas"]

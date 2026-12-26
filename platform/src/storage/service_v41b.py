@@ -87,7 +87,6 @@ from storage.service_v4 import StorageConfig
 
 _INT_ETAG_RE = re.compile(r'^"(\d+)"$')
 _DERIVATIVE_TOPIC = "storage.derivatives"
-_DEFAULT_SHARE_SECRET_PLACEHOLDER = b"dev-only-share-secret-change-me-32b"
 _MAX_SHARE_TOKEN_LEN = 256
 
 
@@ -263,11 +262,11 @@ class StorageServiceV41b:
         self._clock: Clock = clock or SystemClock()
         self._outbox = outbox or OutboxPublisher(clock=self._clock)
         self._config = config or StorageConfig()
-        self._share_secret = normalize_signing_secret(
-            _DEFAULT_SHARE_SECRET_PLACEHOLDER
-            if share_token_secret is None
-            else share_token_secret
-        )
+        if share_token_secret is None:
+            raise ValueError(
+                "share_token_secret is required and must be at least 16 bytes."
+            )
+        self._share_secret = normalize_signing_secret(share_token_secret)
         self._public_share_base_url = public_share_base_url.rstrip("/")
         self._min_part_bytes = min_part_bytes
         self._locks = _CanonicalLockRegistry()
@@ -1502,7 +1501,11 @@ class StorageServiceV41b:
             "max_downloads": max_downloads,
         }
 
+        one_time_token: str | None = None
+        one_time_share_url: str | None = None
+
         async def _run() -> tuple[int, dict[str, Any]]:
+            nonlocal one_time_token, one_time_share_url
             now = ensure_utc(self._clock.now())
             norm_expires = ensure_utc(expires_at) if expires_at is not None else None
             if share_type == "signed_link":
@@ -1583,24 +1586,26 @@ class StorageServiceV41b:
                 await session.commit()
                 base = _to_share_response(share)
 
-            resp = ShareCreateResponse(
-                **base.model_dump(),
-                token=raw_token,
-                share_url=(
-                    f"{self._public_share_base_url}/{raw_token}"
-                    if raw_token is not None
-                    else None
-                ),
+            one_time_token = raw_token
+            one_time_share_url = (
+                f"{self._public_share_base_url}/{raw_token}"
+                if raw_token is not None
+                else None
             )
-            return 201, resp.model_dump(mode="json")
+            # Never persist plaintext raw share token/share_url in idempotency_keys.
+            return 201, base.model_dump(mode="json")
 
-        _status, body, _replayed = await self._idempotency.execute_with_idempotency(
+        _status, body, replayed = await self._idempotency.execute_with_idempotency(
             principal=principal.user_id,
             operation="post_files_id_shares",
             key=idempotency_key,
             payload=payload,
             handler=_run,
         )
+        if not replayed and one_time_token is not None and isinstance(body, dict):
+            return ShareCreateResponse.model_validate(
+                {**body, "token": one_time_token, "share_url": one_time_share_url}
+            )
         return ShareCreateResponse.model_validate(body)
 
     async def revoke_share(
@@ -1613,7 +1618,11 @@ class StorageServiceV41b:
     ) -> Ok:
         """Immediately revoke a share and emit file.share.revoked for RAG ACL sync."""
 
+        one_time_token: str | None = None
+        one_time_share_url: str | None = None
+
         async def _run() -> tuple[int, dict[str, Any]]:
+            nonlocal one_time_token, one_time_share_url
             now = ensure_utc(self._clock.now())
             async with self._session_factory() as session:
                 file_row = await lock_file_for_update(session, file_id)

@@ -6,6 +6,7 @@ import base64
 import binascii
 import contextlib
 import hashlib
+import hmac
 import json
 import logging
 import re
@@ -47,6 +48,7 @@ from platform_identity.totp import TotpService
 from platform_jobs.envelope import STREAM_STORAGE_SCAN
 from platform_storage.adapter import (
     InvalidUploadTokenError,
+    MultipartConstraintError,
     ObjectNotFoundError,
     PathTraversalError,
     StorageAdapter,
@@ -57,6 +59,7 @@ from platform_storage.adapter import (
 from platform_storage.local_adapter import LocalFilesystemAdapter
 from platform_storage.validation import (
     MAX_FOLDER_DEPTH,
+    MULTIPART_MAX_PARTS,
     build_content_disposition,
     sanitize_filename,
     validate_declared_mime,
@@ -1354,8 +1357,10 @@ class StorageServiceV41a:
         token: str,
         content_length: str | None,
         stream: AsyncIterator[bytes],
+        part_number: int | None = None,
+        upload_id: str | None = None,
     ) -> LocalUploadResponse:
-        """Verify 7-claim HMAC token and stream bytes into LocalFilesystemAdapter."""
+        """Verify HMAC token, DB pending_upload state, and stream object or multipart part."""
         if not isinstance(self._adapter, LocalFilesystemAdapter):
             raise NotFoundError("Local upload endpoint is not enabled.", code="NOT_FOUND")
         try:
@@ -1365,6 +1370,74 @@ class StorageServiceV41a:
                 "Invalid, expired, or wrong-mode upload token.",
                 code="INVALID_UPLOAD_TOKEN",
             ) from exc
+
+        is_multipart = part_number is not None or upload_id is not None
+        if is_multipart and (part_number is None or not upload_id or not upload_id.strip()):
+            raise ValidationAppError(
+                "Both partNumber and uploadId query parameters are required for multipart upload.",
+                code="INVALID_MULTIPART_PARAMS",
+            )
+        clean_upload_id = upload_id.strip() if upload_id is not None else None
+        if part_number is not None and (
+            isinstance(part_number, bool) or part_number < 1 or part_number > MULTIPART_MAX_PARTS
+        ):
+            raise ValidationAppError(
+                f"partNumber must be between 1 and {MULTIPART_MAX_PARTS}.",
+                code="INVALID_PART_NUMBER",
+            )
+
+        now = ensure_utc(self._clock.now())
+        async with self._session_factory() as session:
+            record = await session.get(FileRecord, claims.file_id)
+            if record is None or record.scan_state == "purged" or record.deleted_at is not None:
+                raise ForbiddenError(
+                    "Upload token does not reference an active file.",
+                    code="INVALID_UPLOAD_TOKEN",
+                )
+            if record.object_key != claims.object_key:
+                raise ForbiddenError(
+                    "Upload token object key does not match active file record.",
+                    code="INVALID_UPLOAD_TOKEN",
+                )
+            if record.scan_state != "pending_upload":
+                raise ConflictError(
+                    "Upload token has already been consumed or file is no longer pending upload.",
+                    code="UPLOAD_TOKEN_CONSUMED",
+                )
+            if record.upload_expires_at is None or ensure_utc(record.upload_expires_at) <= now:
+                raise ForbiddenError(
+                    "Upload token has expired.",
+                    code="INVALID_UPLOAD_TOKEN",
+                )
+            record_multipart_upload_id = record.multipart_upload_id
+
+        if is_multipart:
+            assert part_number is not None and clean_upload_id is not None
+            if (
+                not record_multipart_upload_id
+                or not hmac.compare_digest(
+                    record_multipart_upload_id.encode("utf-8"),
+                    clean_upload_id.encode("utf-8"),
+                )
+            ):
+                raise ForbiddenError(
+                    "Upload token multipart uploadId does not match active file record.",
+                    code="INVALID_UPLOAD_TOKEN",
+                )
+            version_claim = str(claims.version_id)
+            version_parts = version_claim.split(":")
+            if (
+                len(version_parts) != 3
+                or not hmac.compare_digest(
+                    version_parts[1].encode("utf-8"),
+                    clean_upload_id.encode("utf-8"),
+                )
+                or version_parts[2] != str(part_number)
+            ):
+                raise ForbiddenError(
+                    "Upload token does not match requested multipart part.",
+                    code="INVALID_UPLOAD_TOKEN",
+                )
 
         if content_length is not None and content_length.strip():
             try:
@@ -1380,6 +1453,43 @@ class StorageServiceV41a:
                     status_code=413,
                     code="PAYLOAD_TOO_LARGE",
                 )
+
+        if is_multipart:
+            assert part_number is not None and clean_upload_id is not None
+            buf = bytearray()
+            async for chunk in stream:
+                if not chunk:
+                    continue
+                if len(buf) + len(chunk) > claims.max_bytes:
+                    raise AppError(
+                        f"Upload stream exceeded signed max_bytes ({claims.max_bytes}).",
+                        status_code=413,
+                        code="PAYLOAD_TOO_LARGE",
+                    )
+                buf.extend(chunk)
+            if len(buf) < 1:
+                raise ValidationAppError("Upload body must be >= 1 byte.", code="INVALID_SIZE")
+            try:
+                part = await self._adapter.write_part(
+                    upload_id=clean_upload_id,
+                    part_number=part_number,
+                    data=bytes(buf),
+                )
+            except MultipartConstraintError as exc:
+                raise ValidationAppError(str(exc), code="INVALID_MULTIPART_PARAMS") from exc
+            except ObjectNotFoundError as exc:
+                raise NotFoundError(str(exc), code="NOT_FOUND") from exc
+            except PathTraversalError as exc:
+                raise ForbiddenError(
+                    "Invalid upload target path.",
+                    code="INVALID_UPLOAD_TOKEN",
+                ) from exc
+            return LocalUploadResponse(
+                ok=True,
+                file_id=claims.file_id,
+                size_bytes=part.size_bytes,
+                sha256=part.etag,
+            )
 
         try:
             stat = await self._adapter.write_stream(

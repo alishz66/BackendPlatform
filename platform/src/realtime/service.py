@@ -62,6 +62,7 @@ class RealtimeService:
         redis_control: RedisControlClient,
         hub: RealtimeHub,
         ws_allowed_origins: tuple[str, ...] | list[str] | frozenset[str] = (),
+        admin_ws_allowed_origins: tuple[str, ...] | list[str] | frozenset[str] | None = None,
         clock: Clock | None = None,
         ticket_ttl_seconds: int = 30,
         auth_timeout_sec: float = AUTH_TIMEOUT_SEC,
@@ -97,14 +98,34 @@ class RealtimeService:
                 normalized_origins.add(normalized)
         self._ws_allowed_origins: frozenset[str] = frozenset(normalized_origins)
 
-    def validate_ws_origin(self, origin: str | None) -> bool:
-        """Strictly validate a WS Origin header against WS_ALLOWED_ORIGINS (exact match)."""
+        if admin_ws_allowed_origins is None:
+            self._admin_ws_allowed_origins: frozenset[str] = self._ws_allowed_origins
+        else:
+            normalized_admin_origins: set[str] = set()
+            for raw_origin in admin_ws_allowed_origins:
+                normalized = normalize_exact_origin(raw_origin)
+                if normalized is not None:
+                    normalized_admin_origins.add(normalized)
+            self._admin_ws_allowed_origins = frozenset(normalized_admin_origins)
+
+    def validate_ws_origin(
+        self,
+        origin: str | None,
+        *,
+        expected_channel: Literal["user", "admin"] = "user",
+    ) -> bool:
+        """Strictly validate a WS Origin header against the channel allowlist (exact match)."""
         if origin is None:
             return False
         normalized = normalize_exact_origin(origin)
         if normalized is None:
             return False
-        return normalized in self._ws_allowed_origins
+        allowed = (
+            self._admin_ws_allowed_origins
+            if expected_channel == "admin"
+            else self._ws_allowed_origins
+        )
+        return normalized in allowed
 
     def _ticket_meta_key(self, ticket: str) -> str:
         digest = self._redis._hmac_hex("ws_ticket_meta", ticket)

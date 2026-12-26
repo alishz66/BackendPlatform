@@ -18,6 +18,7 @@ from realtime.hub import (
     WS_CLOSE_SLOW_CLIENT,
     WS_CLOSE_UNAUTHORIZED,
     ClientConnection,
+    ConnectionLimitExceededError,
     serialize_frame,
 )
 from realtime.schemas import (
@@ -173,7 +174,9 @@ async def _handle_websocket(
         return
 
     origin = websocket.headers.get("origin")
-    if origin is not None and not service.validate_ws_origin(origin):
+    if origin is not None and not service.validate_ws_origin(
+        origin, expected_channel=expected_channel
+    ):
         await _reject_ws(websocket, code=WS_CLOSE_FORBIDDEN, reason="origin_not_allowed")
         return
 
@@ -224,11 +227,24 @@ async def _handle_websocket(
         return
 
     session_expires_at = parse_rfc3339(meta.session_expires_at)
-    conn = service.hub.register_connection(
-        principal,
-        channel=expected_channel,
-        session_expires_at=session_expires_at,
-    )
+    try:
+        conn = service.hub.register_connection(
+            principal,
+            channel=expected_channel,
+            session_expires_at=session_expires_at,
+        )
+    except ConnectionLimitExceededError as limit_exc:
+        with contextlib.suppress(Exception):
+            await websocket.send_text(
+                serialize_frame(
+                    ServerErrorFrame(
+                        code="CONNECTION_LIMIT",
+                        message="Maximum concurrent WebSocket connections reached.",
+                    )
+                )
+            )
+        await _reject_ws(websocket, code=WS_CLOSE_SLOW_CLIENT, reason=limit_exc.reason)
+        return
     ready_frame = ServerReadyFrame(
         heartbeat_sec=service.heartbeat_interval_sec,
         session_expires_at=meta.session_expires_at,

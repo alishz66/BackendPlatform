@@ -190,7 +190,7 @@ services:
       - -c
       - archive_timeout=60s
       - -c
-      - archive_command=/bin/true
+      - archive_command=pgbackrest --stanza=${PGBACKREST_STANZA:-core} archive-push %p
       - -c
       - max_wal_senders=5
       - -c

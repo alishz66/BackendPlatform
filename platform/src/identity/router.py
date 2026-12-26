@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from fastapi import APIRouter, Depends, Request, Response
 
 from identity.schemas import (
@@ -35,7 +37,9 @@ from platform_access.policy import (
     require_refresh_cookie,
     require_user,
 )
+from platform_core.errors import ServiceUnavailableError
 from platform_core.schemas import Error, Ok
+from security.rate_limit import RateLimitError, _default_key_func
 
 _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     "default": {"model": Error, "description": "Error"},
@@ -78,13 +82,103 @@ def _device_label(request: Request, default: str) -> str:
     return ua[:128] if ua else default
 
 
+def _identity_rate_limit_dep(
+    scope_prefix: str,
+    *,
+    limit: int,
+    window_seconds: int,
+    service: IdentityService,
+    rate_limit_enabled: bool,
+) -> Callable[[Request], Awaitable[None]]:
+    """Build per-route Redis-Control rate-limit dependency for auth endpoints (SEC-03)."""
+
+    async def _enforce(request: Request) -> None:
+        if not rate_limit_enabled:
+            return
+        if hasattr(request.app.state, "redis_control"):
+            client = request.app.state.redis_control
+        else:
+            client = getattr(service, "_redis_control", None)
+        if client is None:
+            raise ServiceUnavailableError(
+                "Control store is temporarily unavailable.",
+                code="SERVICE_UNAVAILABLE",
+            )
+        identifier = _default_key_func(request)
+        result = await client.check_rate_limit(
+            f"{scope_prefix}:{identifier}",
+            limit=limit,
+            window_seconds=window_seconds,
+        )
+        if not result.allowed:
+            raise RateLimitError(
+                "Rate limit exceeded. Please retry later.",
+                retry_after=max(1, result.retry_after),
+            )
+
+    return _enforce
+
+
 def build_identity_router(
     service: IdentityService,
     *,
     prefix: str = "/api/v1",
+    rate_limit_enabled: bool = True,
 ) -> APIRouter:
     """Build the FastAPI APIRouter for all 27 OpenAPI auth/session operations."""
     router = APIRouter(prefix=prefix, tags=["core"])
+    rl_register = _identity_rate_limit_dep(
+        "auth_register", limit=5, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_login = _identity_rate_limit_dep(
+        "auth_login", limit=10, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_otp_req = _identity_rate_limit_dep(
+        "auth_otp_req", limit=10, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_otp_verify = _identity_rate_limit_dep(
+        "auth_otp_verify", limit=25, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_otp_reset_proof = _identity_rate_limit_dep(
+        "auth_otp_reset_proof", limit=10, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_pw_forgot = _identity_rate_limit_dep(
+        "auth_pw_forgot", limit=5, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_pw_reset = _identity_rate_limit_dep(
+        "auth_pw_reset", limit=5, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_native_login = _identity_rate_limit_dep(
+        "auth_native_login", limit=10, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_native_otp_verify = _identity_rate_limit_dep(
+        "auth_native_otp_verify", limit=25, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_native_refresh = _identity_rate_limit_dep(
+        "auth_native_refresh", limit=30, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_native_logout = _identity_rate_limit_dep(
+        "auth_native_logout", limit=30, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_admin_login = _identity_rate_limit_dep(
+        "admin_auth_login", limit=10, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
+    rl_admin_mfa = _identity_rate_limit_dep(
+        "admin_auth_mfa", limit=10, window_seconds=60, service=service,
+        rate_limit_enabled=rate_limit_enabled,
+    )
     user_dep = require_user(resolver=service)
     admin_session_dep = require_admin_session(resolver=service)
     client_csrf_cookie_dep = require_refresh_cookie(
@@ -133,6 +227,7 @@ def build_identity_router(
         status_code=202,
         response_model=Ok,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_register)],
     )
     async def post_auth_register(body: RegisterRequest) -> Ok:
         await service.register_user(name=body.name, email=body.email, password=body.password)
@@ -143,6 +238,7 @@ def build_identity_router(
         operation_id="post_auth_login",
         response_model=TokenResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_login)],
     )
     async def post_auth_login(
         body: LoginRequest, request: Request, response: Response
@@ -261,6 +357,7 @@ def build_identity_router(
         status_code=202,
         response_model=ChallengeResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_otp_req)],
     )
     async def post_auth_otp_request(body: OtpRequest) -> ChallengeResponse:
         return await service.request_otp(
@@ -272,6 +369,7 @@ def build_identity_router(
         operation_id="post_auth_otp_verify",
         response_model=TokenResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_otp_verify)],
     )
     async def post_auth_otp_verify(
         body: OtpVerifyRequest, request: Request, response: Response
@@ -294,6 +392,7 @@ def build_identity_router(
         operation_id="post_auth_otp_reset_proof",
         response_model=ProofResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_otp_reset_proof)],
     )
     async def post_auth_otp_reset_proof(body: OtpVerifyRequest) -> ProofResponse:
         reset_token, expires_in = await service.verify_otp_reset_proof(
@@ -317,6 +416,7 @@ def build_identity_router(
         status_code=202,
         response_model=Ok,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_pw_forgot)],
     )
     async def post_auth_password_forgot(body: PasswordForgotRequest) -> Ok:
         await service.forgot_password(email=body.email)
@@ -327,6 +427,7 @@ def build_identity_router(
         operation_id="post_auth_password_reset",
         response_model=Ok,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_pw_reset)],
     )
     async def post_auth_password_reset(body: PasswordResetRequest) -> Ok:
         await service.reset_password(reset_token=body.reset_token, password=body.password)
@@ -356,6 +457,7 @@ def build_identity_router(
         operation_id="post_auth_native_login",
         response_model=NativeTokenResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_native_login)],
     )
     async def post_auth_native_login(
         body: LoginRequest, request: Request
@@ -371,6 +473,7 @@ def build_identity_router(
         operation_id="post_auth_native_otp_verify",
         response_model=NativeTokenResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_native_otp_verify)],
     )
     async def post_auth_native_otp_verify(
         body: OtpVerifyRequest, request: Request
@@ -392,6 +495,7 @@ def build_identity_router(
         operation_id="post_auth_native_refresh",
         response_model=NativeTokenResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_native_refresh)],
     )
     async def post_auth_native_refresh(body: NativeRefreshRequest) -> NativeTokenResponse:
         access_token, new_refresh, expires_in = await service.rotate_refresh_token(
@@ -409,6 +513,7 @@ def build_identity_router(
         operation_id="post_auth_native_logout",
         status_code=204,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_native_logout)],
     )
     async def post_auth_native_logout(body: NativeLogoutRequest) -> Response:
         # x-access: public; body refresh_token ONLY, strictly ignores web cookies.
@@ -437,6 +542,7 @@ def build_identity_router(
         operation_id="post_admin_auth_login",
         response_model=MfaResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_admin_login)],
     )
     async def post_admin_auth_login(body: LoginRequest) -> MfaResponse:
         return await service.admin_login(identifier=body.identifier, password=body.password)
@@ -446,6 +552,7 @@ def build_identity_router(
         operation_id="post_admin_auth_mfa",
         response_model=TokenResponse,
         responses=_ERROR_RESPONSES,
+        dependencies=[Depends(rl_admin_mfa)],
     )
     async def post_admin_auth_mfa(
         body: AdminMfaRequest, request: Request, response: Response

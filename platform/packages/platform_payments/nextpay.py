@@ -199,6 +199,13 @@ class NextPayAdapter:
 
         if code == 0:
             if raw_amount is not None:
+                if isinstance(raw_amount, bool):
+                    return PaymentVerifyResult(
+                        status="unknown",
+                        reference=ref_id,
+                        raw_code="0",
+                        message="NextPay returned non-integer amount.",
+                    )
                 try:
                     returned_irt = int(raw_amount)
                 except (TypeError, ValueError):

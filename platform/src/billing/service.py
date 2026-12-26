@@ -759,22 +759,25 @@ class BillingService:
             and status_param is not None
             and status_param.strip().upper() == "NOK"
         ):
+            # Never trust unauthenticated callback query flags to cancel a pending attempt;
+            # retain reconciliation polling until verified server-side with the provider.
             async with self._payment_lock(attempt_id), self._session_factory() as session:
                 stmt = select(PaymentAttemptRecord).where(PaymentAttemptRecord.id == attempt_id)
                 if _is_postgres(session):
                     stmt = stmt.with_for_update()
                 row = await session.scalar(stmt)
                 if row is not None and row.status not in _PAID_OR_REFUNDED_STATUSES:
-                    row.status = "cancelled"
-                    row.next_check_at = None
-                    row.updated_at = ensure_utc(self._clock.now())
+                    now = ensure_utc(self._clock.now())
+                    if row.next_check_at is None or ensure_utc(row.next_check_at) <= now:
+                        row.next_check_at = now + self._reconcile_interval
+                    row.updated_at = now
                     await self._record_event(
                         session,
                         intent_id=intent_id,
                         attempt_id=attempt_id,
-                        event_type="callback_cancelled",
+                        event_type="callback_nok_pending_reconcile",
                         provider=provider_key,
-                        outcome="cancelled",
+                        outcome="reconcile_scheduled",
                     )
                     await session.commit()
             return self._safe_result_location(intent_id)

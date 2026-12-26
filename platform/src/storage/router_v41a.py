@@ -99,13 +99,48 @@ def build_storage_v41a_router(
     async def post_files_local_upload_token(
         token: str,
         request: Request,
+        response: Response,
         content_length: str | None = Header(default=None, alias="Content-Length"),
+        part_number: int | None = Query(default=None, alias="partNumber", ge=1),
+        upload_id: str | None = Query(default=None, alias="uploadId"),
     ) -> LocalUploadResponse:
-        return await service.handle_local_upload(
+        result = await service.handle_local_upload(
             token=token,
             content_length=content_length,
             stream=request.stream(),
+            part_number=part_number,
+            upload_id=upload_id,
         )
+        if part_number is not None and upload_id is not None:
+            response.headers["ETag"] = f'"{result.sha256}"'
+        return result
+
+    @router.put(
+        "/files/local-upload/{token}",
+        operation_id="put_files_local_upload_token",
+        response_model=LocalUploadResponse,
+        response_model_exclude_none=True,
+        responses=_ERROR_RESPONSES,
+        openapi_extra={"x-access": "public", "x-module": "storage"},
+    )
+    async def put_files_local_upload_token(
+        token: str,
+        request: Request,
+        response: Response,
+        content_length: str | None = Header(default=None, alias="Content-Length"),
+        part_number: int | None = Query(default=None, alias="partNumber", ge=1),
+        upload_id: str | None = Query(default=None, alias="uploadId"),
+    ) -> LocalUploadResponse:
+        result = await service.handle_local_upload(
+            token=token,
+            content_length=content_length,
+            stream=request.stream(),
+            part_number=part_number,
+            upload_id=upload_id,
+        )
+        if part_number is not None and upload_id is not None:
+            response.headers["ETag"] = f'"{result.sha256}"'
+        return result
 
     # --- 2. Folders CRUD & quota (static routes before /files/{id}) ---
 

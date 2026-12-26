@@ -645,7 +645,7 @@ async def test_x_accel_redirect_and_folders_crud_cycle_depth_quota(tmp_path: Pat
                 headers=_auth("tok-user-a"),
             )
             assert r_accel.status_code == 200
-            assert r_accel.headers["x-accel-redirect"].startswith("/_protected_storage/")
+            assert r_accel.headers["x-accel-redirect"].startswith("/_internal/storage/")
             assert r_accel.headers["content-security-policy"] == "sandbox"
             assert r_accel.headers["x-content-type-options"] == "nosniff"
             assert r_accel.content == b""

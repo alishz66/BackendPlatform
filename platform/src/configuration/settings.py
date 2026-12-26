@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     docs_enabled: bool = False
     mock_mode: bool = False
     sandbox_mode: bool = False
-    auth_mode: AuthMode = "public"
+    auth_mode: AuthMode = "required"
     currency: str = "IRR"
     enabled_modules: tuple[str, ...] = ()
     channels: tuple[str, ...] = ("web",)
@@ -73,7 +73,9 @@ class Settings(BaseSettings):
 
     # Network & CORS allowlists (ADR-03)
     app_url: str | None = None
+    admin_domain: str | None = None
     allowed_hosts: tuple[str, ...] = ()
+    trusted_proxy_ips: tuple[str, ...] = ()
     web_origins: tuple[str, ...] = ()
     admin_origins: tuple[str, ...] = ()
     ws_allowed_origins: tuple[str, ...] = ()
@@ -105,6 +107,7 @@ class Settings(BaseSettings):
         "channels",
         "providers",
         "allowed_hosts",
+        "trusted_proxy_ips",
         "web_origins",
         "admin_origins",
         "ws_allowed_origins",
@@ -114,6 +117,14 @@ class Settings(BaseSettings):
     @classmethod
     def _coerce_tuple(cls, value: Any) -> tuple[str, ...]:
         return _parse_str_tuple(value)
+
+    @field_validator("admin_domain", mode="before")
+    @classmethod
+    def _normalize_admin_domain(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip().lower()
+        return cleaned or None
 
     @field_validator("environment", mode="before")
     @classmethod

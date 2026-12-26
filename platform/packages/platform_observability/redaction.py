@@ -83,7 +83,7 @@ _QUERY_SECRET_RE = re.compile(
 )
 _HEADER_KV_RE = re.compile(
     r"(?i)\b("
-    r"authorization|proxy-authorization|cookie|set-cookie|x-csrf-token|x-api-key"
+    r"authorization|proxy-authorization|cookie|set-cookie|x-csrf-token|csrf[_-]?token|x-api-key"
     r"|api[_-]?key|password|otp|refresh[_-]?token|access[_-]?token"
     r"|reset[_-]?token|reauth[_-]?token|mfa[_-]?ticket|mfa[_-]?code|totp|token|secret"
     r")(\s*[:=]\s*)([^\r\n,;\s\"']+)"

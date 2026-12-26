@@ -120,7 +120,9 @@ def test_clock_and_strict_schemas() -> None:
 
 
 def test_core_only_boot_endpoints_and_openapi_parity() -> None:
-    settings = load_settings(env={"ENVIRONMENT": "test", "APP_ID": "core-boot"})
+    settings = load_settings(
+        env={"ENVIRONMENT": "test", "APP_ID": "core-boot", "DOCS_ENABLED": "true"}
+    )
     app = create_app(settings=settings)
 
     with TestClient(app) as client:
@@ -138,7 +140,7 @@ def test_core_only_boot_endpoints_and_openapi_parity() -> None:
         parsed = Config.model_validate(cfg.json())
         assert parsed.app_id == "core-boot"
         assert parsed.modules == ["core"]
-        assert parsed.auth_mode == "public"
+        assert parsed.auth_mode == "required"
         assert parsed.currency == "IRR"
         assert parsed.providers == []
 
@@ -218,7 +220,9 @@ def test_disabled_module_omits_routes_hooks_and_requires_zero_secrets() -> None:
 
     # Disabled: boots with zero secrets, zero routes, zero lifecycle hooks.
     app = create_app(
-        settings=load_settings(env={"ENVIRONMENT": "test", "ENABLED_MODULES": ""}),
+        settings=load_settings(
+            env={"ENVIRONMENT": "test", "ENABLED_MODULES": "", "DOCS_ENABLED": "true"}
+        ),
         registry=registry,
     )
     with TestClient(app) as client:

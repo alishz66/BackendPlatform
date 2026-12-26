@@ -179,7 +179,8 @@ def create_app(
     audit_service: AuditService | None = None,
     redis_control: RedisControlClient | None = None,
     max_body_bytes: int = DEFAULT_MAX_BODY_BYTES,
-    trusted_proxy_ips: Sequence[str] = (),
+    trusted_proxy_ips: Sequence[str] | None = None,
+    admin_hosts: Sequence[str] | None = None,
 ) -> FastAPI:
     """Create the core ASGI app booting cleanly with zero business modules."""
     active_settings = settings or load_settings()
@@ -216,13 +217,25 @@ def create_app(
 
     docs_url = "/docs" if active_settings.docs_enabled else None
     redoc_url = "/redoc" if active_settings.docs_enabled else None
+    openapi_url = "/openapi.json" if active_settings.docs_enabled else None
+
+    effective_trusted_proxy_ips: tuple[str, ...] = (
+        active_settings.trusted_proxy_ips
+        if trusted_proxy_ips is None
+        else tuple(trusted_proxy_ips)
+    )
+    effective_admin_hosts: tuple[str, ...] = (
+        (active_settings.admin_domain,)
+        if admin_hosts is None and active_settings.admin_domain
+        else (tuple(admin_hosts) if admin_hosts is not None else ())
+    )
 
     app = FastAPI(
         title="Backend Core Platform",
         version="4.0.0",
         docs_url=docs_url,
         redoc_url=redoc_url,
-        openapi_url="/openapi.json",
+        openapi_url=openapi_url,
         lifespan=lifespan,
     )
 
@@ -241,7 +254,7 @@ def create_app(
     app.add_middleware(
         TrustedHostAndProxyMiddleware,
         allowed_hosts=active_settings.allowed_hosts,
-        trusted_proxy_ips=trusted_proxy_ips,
+        trusted_proxy_ips=effective_trusted_proxy_ips,
     )
     app.add_middleware(
         MaxBodyBytesMiddleware,
@@ -250,13 +263,14 @@ def create_app(
     app.add_middleware(
         SecurityHeadersMiddleware,
         is_production=active_settings.environment == "production",
-        trusted_proxy_ips=trusted_proxy_ips,
+        trusted_proxy_ips=effective_trusted_proxy_ips,
     )
     app.add_middleware(
         CORSMiddleware,
         web_origins=active_settings.web_origins,
         admin_origins=active_settings.admin_origins,
         ws_allowed_origins=active_settings.ws_allowed_origins,
+        admin_hosts=effective_admin_hosts,
         allow_credentials=active_settings.cors_allow_credentials,
     )
     app.add_middleware(

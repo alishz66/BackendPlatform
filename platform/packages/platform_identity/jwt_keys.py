@@ -285,9 +285,21 @@ class JwtKeyManager:
         except jwt.PyJWTError as exc:
             raise InvalidTokenError("JWT verification failed.", code="TOKEN_INVALID") from exc
 
+        def _require_int_claim(name: str) -> int:
+            raw = payload.get(name)
+            if isinstance(raw, bool) or not isinstance(raw, int):
+                raise InvalidTokenError(
+                    f"JWT claim '{name}' must be an integer timestamp.",
+                    code="TOKEN_INVALID",
+                )
+            return raw
+
         now_ts = int(now.timestamp())
-        exp_ts = int(payload["exp"])
-        nbf_ts = int(payload["nbf"])
+        iat_ts = _require_int_claim("iat")
+        exp_ts = _require_int_claim("exp")
+        nbf_ts = _require_int_claim("nbf")
+        if iat_ts > now_ts + self.clock_skew_seconds:
+            raise InvalidTokenError("JWT issued-at time is in the future.", code="TOKEN_INVALID")
         if now_ts > exp_ts + self.clock_skew_seconds:
             raise InvalidTokenError("JWT has expired.", code="TOKEN_EXPIRED")
         if now_ts < nbf_ts - self.clock_skew_seconds:

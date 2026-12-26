@@ -79,6 +79,7 @@ from platform_identity.totp import TotpEnrollmentResult, TotpService, build_cli_
 from security.csrf import CSRFProtector
 
 _SERVICE_ALLOWED_CLAIMS: frozenset[str] = ALLOWED_JWT_CLAIMS | {"scopes", "scope"}
+_MFA_TICKET_MAX_ATTEMPTS = 5
 
 
 def _extract_service_permissions(claims: dict[str, Any]) -> frozenset[str]:
@@ -1434,6 +1435,39 @@ class IdentityService:
             )
             secret_b32 = secret_bytes.decode("utf-8")
 
+        # Atomic per-ticket attempt cap (SEC-03); fails closed 503 if Redis Control is down.
+        attempt_rl = await self._redis_control.check_rate_limit(
+            f"mfa_ticket_attempts:{digest}",
+            limit=_MFA_TICKET_MAX_ATTEMPTS,
+            window_seconds=self.config.mfa_ticket_ttl_seconds,
+        )
+        if not attempt_rl.allowed:
+            async with self._session_factory() as session:
+                await session.execute(
+                    update(ActionTokenRecord)
+                    .where(
+                        ActionTokenRecord.purpose == "admin_mfa",
+                        ActionTokenRecord.digest == digest,
+                        ActionTokenRecord.used_at.is_(None),
+                    )
+                    .values(used_at=now)
+                )
+                await self._audit_event(
+                    actor_id=action.user_id,
+                    actor_type="admin",
+                    action="auth.admin_mfa_exhausted",
+                    resource_type="admin_mfa",
+                    resource_id=action.user_id,
+                    outcome="denied",
+                    reason="mfa_ticket_exhausted",
+                    session=session,
+                )
+                await session.commit()
+            raise UnauthorizedError(
+                "MFA ticket exhausted after too many invalid attempts.",
+                code="MFA_TICKET_EXHAUSTED",
+            )
+
         verified = await self._totp.verify_and_claim(
             principal_id=action.user_id,
             secret_base32=secret_b32,
@@ -1441,18 +1475,34 @@ class IdentityService:
             redis_control=self._redis_control,
         )
         if not verified:
+            exhausted = attempt_rl.remaining == 0
             async with self._session_factory() as session:
+                if exhausted:
+                    await session.execute(
+                        update(ActionTokenRecord)
+                        .where(
+                            ActionTokenRecord.purpose == "admin_mfa",
+                            ActionTokenRecord.digest == digest,
+                            ActionTokenRecord.used_at.is_(None),
+                        )
+                        .values(used_at=now)
+                    )
                 await self._audit_event(
                     actor_id=action.user_id,
                     actor_type="admin",
-                    action="auth.admin_mfa_failed",
+                    action="auth.admin_mfa_exhausted" if exhausted else "auth.admin_mfa_failed",
                     resource_type="admin_mfa",
                     resource_id=action.user_id,
                     outcome="denied",
-                    reason="invalid_or_replayed_totp",
+                    reason="mfa_ticket_exhausted" if exhausted else "invalid_or_replayed_totp",
                     session=session,
                 )
                 await session.commit()
+            if exhausted:
+                raise UnauthorizedError(
+                    "MFA ticket exhausted after too many invalid attempts.",
+                    code="MFA_TICKET_EXHAUSTED",
+                )
             raise UnauthorizedError("Invalid or replayed MFA code.", code="MFA_INVALID")
 
         async with self._session_factory() as session:

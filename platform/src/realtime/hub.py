@@ -38,6 +38,8 @@ WS_CLOSE_SLOW_CLIENT = 4408
 
 MAX_SUBSCRIPTIONS = 50
 MAX_BUFFERED_EVENTS = 100
+MAX_CONNECTIONS_TOTAL = 10_000
+MAX_CONNECTIONS_PER_USER = 20
 HEARTBEAT_INTERVAL_SEC = 25
 HEARTBEAT_TIMEOUT_SEC = 60
 AUTH_TIMEOUT_SEC = 5
@@ -71,6 +73,14 @@ def _topic_matches(pattern: str, topic: str) -> bool:
     if pattern.endswith("*"):
         return topic.startswith(pattern[:-1])
     return False
+
+
+class ConnectionLimitExceededError(RuntimeError):
+    """Raised when RealtimeHub total or per-user connection limits are reached."""
+
+    def __init__(self, reason: str = "connection_limit") -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 @dataclass(slots=True)
@@ -169,6 +179,8 @@ class RealtimeHub:
         max_frame_bytes: int = MAX_FRAME_BYTES,
         max_subscriptions: int = MAX_SUBSCRIPTIONS,
         max_buffered_events: int = MAX_BUFFERED_EVENTS,
+        max_connections_total: int = MAX_CONNECTIONS_TOTAL,
+        max_connections_per_user: int = MAX_CONNECTIONS_PER_USER,
         replay_window_sec: int = REPLAY_WINDOW_SEC,
         max_replay_per_key: int = 1000,
         max_seen_event_ids: int = 50_000,
@@ -180,6 +192,10 @@ class RealtimeHub:
             raise ValueError("max_subscriptions must be >= 1.")
         if max_buffered_events < 1:
             raise ValueError("max_buffered_events must be >= 1.")
+        if max_connections_total < 1:
+            raise ValueError("max_connections_total must be >= 1.")
+        if max_connections_per_user < 1:
+            raise ValueError("max_connections_per_user must be >= 1.")
         if replay_window_sec < 1:
             raise ValueError("replay_window_sec must be >= 1.")
         if max_replay_per_key < 1:
@@ -196,12 +212,15 @@ class RealtimeHub:
         self.max_frame_bytes = max_frame_bytes
         self.max_subscriptions = max_subscriptions
         self.max_buffered_events = max_buffered_events
+        self.max_connections_total = max_connections_total
+        self.max_connections_per_user = max_connections_per_user
         self.replay_window_sec = replay_window_sec
         self.max_replay_per_key = max_replay_per_key
         self._max_seen_event_ids = max_seen_event_ids
         self._seq_epoch = seq_epoch
 
         self._connections: dict[str, ClientConnection] = {}
+        self._user_connection_counts: dict[str, int] = {}
         self._subscribers: dict[SubscriptionKey, set[str]] = {}
         self._replay_buffers: dict[SubscriptionKey, deque[_BufferedEvent]] = {}
         self._head_seq: dict[SubscriptionKey, int] = {}
@@ -248,6 +267,12 @@ class RealtimeHub:
         channel: Literal["user", "admin"],
         session_expires_at: datetime,
     ) -> ClientConnection:
+        if len(self._connections) >= self.max_connections_total:
+            raise ConnectionLimitExceededError("max_connections_total")
+        user_id = principal.user_id
+        current_user_count = self._user_connection_counts.get(user_id, 0)
+        if current_user_count >= self.max_connections_per_user:
+            raise ConnectionLimitExceededError("max_connections_per_user")
         conn_id = uuid.uuid4().hex
         conn = ClientConnection(
             connection_id=conn_id,
@@ -257,11 +282,19 @@ class RealtimeHub:
             send_queue=asyncio.Queue(maxsize=self.max_buffered_events),
         )
         self._connections[conn_id] = conn
+        self._user_connection_counts[user_id] = current_user_count + 1
         return conn
 
     def unregister_connection(self, conn: ClientConnection) -> None:
         conn.closed = True
-        self._connections.pop(conn.connection_id, None)
+        removed = self._connections.pop(conn.connection_id, None)
+        if removed is not None:
+            user_id = removed.principal.user_id
+            remaining = self._user_connection_counts.get(user_id, 0) - 1
+            if remaining > 0:
+                self._user_connection_counts[user_id] = remaining
+            else:
+                self._user_connection_counts.pop(user_id, None)
         for key in list(conn.subscriptions):
             subs = self._subscribers.get(key)
             if subs is not None:

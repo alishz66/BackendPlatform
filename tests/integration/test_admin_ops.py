@@ -733,8 +733,8 @@ async def test_roles_mfa_self_promotion_and_last_admin(harness: _Harness) -> Non
         json={"name": "product_manager", "permissions": ["get_admin_dashboard"]},
         headers=pm_h,
     )
-    assert r_strip_last.status_code == 409
-    assert r_strip_last.json()["code"] == "LAST_ADMIN_PROTECTED"
+    assert r_strip_last.status_code == 403
+    assert r_strip_last.json()["code"] == "SELF_ROLE_MODIFICATION_FORBIDDEN"
 
     # Bad MFA on role assignment -> 401.
     r_bad_mfa = await harness.client.post(

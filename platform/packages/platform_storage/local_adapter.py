@@ -51,7 +51,7 @@ class LocalFilesystemAdapter:
         signing_secret: bytes | str,
         upload_base_url: str = "/api/v1/files/local-upload",
         download_base_url: str = "/api/v1/files/local-download",
-        accel_redirect_prefix: str = "/_protected_storage",
+        accel_redirect_prefix: str = "/_internal/storage",
         clock: Clock | None = None,
         bucket: str = "local",
         min_part_bytes: int = MULTIPART_MIN_PART_BYTES,
@@ -334,6 +334,14 @@ class LocalFilesystemAdapter:
             raise MultipartConstraintError(
                 f"Multipart upload exceeds maximum {MULTIPART_MAX_PARTS} parts."
             )
+
+        seen_part_numbers: set[int] = set()
+        for part in parts:
+            if part.part_number in seen_part_numbers:
+                raise MultipartConstraintError(
+                    f"Duplicate part_number {part.part_number} in multipart completion request."
+                )
+            seen_part_numbers.add(part.part_number)
 
         sorted_parts = sorted(parts, key=lambda p: p.part_number)
         for idx, part in enumerate(sorted_parts):

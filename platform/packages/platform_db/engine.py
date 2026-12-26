@@ -89,6 +89,7 @@ class DatabaseConfig:
     sqlite_wal_mode: bool = True
     sqlite_foreign_keys: bool = True
     use_null_pool: bool = False
+    pgbouncer_transaction_pooling: bool = True
 
 
 def _configure_sqlite_pragmas(
@@ -136,6 +137,16 @@ def create_async_engine_from_config(config: DatabaseConfig) -> AsyncEngine:
             foreign_keys=config.sqlite_foreign_keys,
         )
         return engine
+
+    if (
+        backend == "postgresql"
+        and parsed.get_driver_name() == "asyncpg"
+        and config.pgbouncer_transaction_pooling
+    ):
+        engine_kwargs["connect_args"] = {
+            "statement_cache_size": 0,
+            "prepared_statement_cache_size": 0,
+        }
 
     if config.use_null_pool:
         engine_kwargs["poolclass"] = NullPool

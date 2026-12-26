@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any
 
@@ -198,6 +201,22 @@ class AdminService:
         )
         self._clock: Clock = clock or SystemClock()
         self._totp = TotpService(clock=self._clock)
+        self._sqlite_admin_lock = asyncio.Lock()
+
+    def _is_postgresql(self) -> bool:
+        kw = getattr(self._session_factory, "kw", None)
+        bind = kw.get("bind") if isinstance(kw, dict) else None
+        dialect = getattr(bind, "dialect", None)
+        return str(getattr(dialect, "name", "")).lower() == "postgresql"
+
+    @asynccontextmanager
+    async def _admin_guard_scope(self) -> AsyncIterator[None]:
+        """Serialize last-admin mutations on SQLite; PostgreSQL uses SELECT ... FOR UPDATE."""
+        if self._is_postgresql():
+            yield
+            return
+        async with self._sqlite_admin_lock:
+            yield
 
     async def _audit_event(
         self,
@@ -275,7 +294,10 @@ class AdminService:
             .join(UserRecord, UserRecord.id == UserRoleRecord.user_id)
             .join(RoleRecord, RoleRecord.id == UserRoleRecord.role_id)
             .where(UserRecord.status == "active")
+            .order_by(UserRecord.id.asc(), RoleRecord.id.asc(), UserRoleRecord.id.asc())
         )
+        if self._is_postgresql():
+            stmt = stmt.with_for_update()
         rows = (await session.execute(stmt)).all()
         user_perms: dict[str, set[str]] = {}
         for uid, perms in rows:
@@ -489,7 +511,7 @@ class AdminService:
 
         async def _execute() -> tuple[int, dict[str, Any]]:
             now = self._clock.now()
-            async with self._session_factory() as session:
+            async with self._admin_guard_scope(), self._session_factory() as session:
                 user = await session.get(UserRecord, user_id)
                 if user is None:
                     raise NotFoundError("User not found.", code="NOT_FOUND")
@@ -567,7 +589,7 @@ class AdminService:
                 )
 
             now = self._clock.now()
-            async with self._session_factory() as session:
+            async with self._admin_guard_scope(), self._session_factory() as session:
                 user = await session.get(UserRecord, user_id)
                 if user is None:
                     raise NotFoundError("User not found.", code="NOT_FOUND")
@@ -698,12 +720,36 @@ class AdminService:
         name: str,
         permissions: list[str],
         idempotency_key: str | None,
+        mfa_code: str | None = None,
     ) -> tuple[Role, str]:
         idem_key = _validate_idempotency_key(idempotency_key)
         cleaned_name = _validate_role_name(name)
         valid_perms = _validate_permissions(permissions)
+        if not set(valid_perms) <= set(principal.permissions):
+            async with self._session_factory() as session:
+                await self._audit_event(
+                    actor_id=principal.user_id,
+                    action="admin.role_created",
+                    resource_type="role",
+                    resource_id=None,
+                    outcome="denied",
+                    reason="privilege_escalation_forbidden",
+                    metadata={"role_name": cleaned_name},
+                    session=session,
+                )
+                await session.commit()
+            raise ForbiddenError(
+                "Cannot grant permissions outside the caller's own permissions.",
+                code="PRIVILEGE_ESCALATION_FORBIDDEN",
+            )
 
         async def _execute() -> tuple[int, dict[str, Any]]:
+            if mfa_code is not None:
+                await self._verify_fresh_mfa(
+                    principal,
+                    mfa_code,
+                    action="admin.role_create_mfa_check",
+                )
             now = self._clock.now()
             async with self._session_factory() as session:
                 existing = await session.scalar(
@@ -746,11 +792,14 @@ class AdminService:
                 )
                 return 201, {"role": body, "version": int(role.version)}
 
+        idem_payload: dict[str, Any] = {"name": cleaned_name, "permissions": valid_perms}
+        if mfa_code is not None:
+            idem_payload["mfa_code"] = mfa_code
         _status, envelope, _replay = await self._idempotency.execute_with_idempotency(
             principal=principal.user_id,
             operation="post_admin_roles",
             key=idem_key,
-            payload={"name": cleaned_name, "permissions": valid_perms},
+            payload=idem_payload,
             handler=_execute,
         )
         assert isinstance(envelope, dict)
@@ -778,7 +827,10 @@ class AdminService:
             .join(UserRecord, UserRecord.id == UserRoleRecord.user_id)
             .join(RoleRecord, RoleRecord.id == UserRoleRecord.role_id)
             .where(UserRecord.status == "active")
+            .order_by(UserRecord.id.asc(), RoleRecord.id.asc(), UserRoleRecord.id.asc())
         )
+        if self._is_postgresql():
+            stmt = stmt.with_for_update()
         rows = (await session.execute(stmt)).all()
         before_by_user: dict[str, set[str]] = {}
         after_by_user: dict[str, set[str]] = {}
@@ -813,14 +865,59 @@ class AdminService:
         role_id: str,
         name: str,
         permissions: list[str],
+        mfa_code: str | None = None,
     ) -> tuple[Role, str]:
         cleaned_name = _validate_role_name(name)
         valid_perms = _validate_permissions(permissions)
+        if not set(valid_perms) <= set(principal.permissions):
+            async with self._session_factory() as session:
+                await self._audit_event(
+                    actor_id=principal.user_id,
+                    action="admin.role_updated",
+                    resource_type="role",
+                    resource_id=role_id,
+                    outcome="denied",
+                    reason="privilege_escalation_forbidden",
+                    metadata={"role_name": cleaned_name},
+                    session=session,
+                )
+                await session.commit()
+            raise ForbiddenError(
+                "Cannot grant permissions outside the caller's own permissions.",
+                code="PRIVILEGE_ESCALATION_FORBIDDEN",
+            )
+        if mfa_code is not None:
+            await self._verify_fresh_mfa(
+                principal,
+                mfa_code,
+                action="admin.role_update_mfa_check",
+            )
         now = self._clock.now()
-        async with self._session_factory() as session:
+        async with self._admin_guard_scope(), self._session_factory() as session:
             role = await session.get(RoleRecord, role_id)
             if role is None:
                 raise NotFoundError("Role not found.", code="NOT_FOUND")
+            assigned_to_self = await session.scalar(
+                select(UserRoleRecord.id).where(
+                    UserRoleRecord.user_id == principal.user_id,
+                    UserRoleRecord.role_id == role_id,
+                )
+            )
+            if assigned_to_self is not None:
+                await self._audit_event(
+                    actor_id=principal.user_id,
+                    action="admin.role_updated",
+                    resource_type="role",
+                    resource_id=role_id,
+                    outcome="denied",
+                    reason="self_role_modification_forbidden",
+                    session=session,
+                )
+                await session.commit()
+                raise ForbiddenError(
+                    "Admins cannot modify a role assigned to themselves.",
+                    code="SELF_ROLE_MODIFICATION_FORBIDDEN",
+                )
             conflict = await session.scalar(
                 select(RoleRecord).where(RoleRecord.name == cleaned_name, RoleRecord.id != role_id)
             )

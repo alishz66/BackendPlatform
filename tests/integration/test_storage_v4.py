@@ -894,7 +894,7 @@ async def test_path_traversal_hmac_tampering_validation_and_s3_sigv4(tmp_path: P
         content_type="application/pdf",
         disposition="inline",
     )
-    assert inline_headers["X-Accel-Redirect"] == "/_protected_storage/default/abc123"
+    assert inline_headers["X-Accel-Redirect"] == "/_internal/storage/default/abc123"
     assert inline_headers["X-Content-Type-Options"] == "nosniff"
     assert inline_headers["Content-Security-Policy"] == "sandbox"
     assert "filename*=UTF-8''" in inline_headers["Content-Disposition"]
