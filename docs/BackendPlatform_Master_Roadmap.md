@@ -57,7 +57,7 @@
     - Core-only boot returns `200` on `/api/v1/health/live`, `/api/v1/health/ready`, `/api/v1/config`.
     - Circular dependency manifest raises `StartupError`; prod config with `DEBUG=true` or `localhost` fails fast; disabled module omits routes from `/openapi.json`.
 
-- [ ] **T-1.2 — Async Database Foundation, Roles, Migrations & Outbox/Idempotency Primitives**
+- [x] **T-1.2 — Async Database Foundation, Roles, Migrations & Outbox/Idempotency Primitives**
   - **Stages:** `STAGE 04`
   - **Prerequisites:** `T-1.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
@@ -73,7 +73,7 @@
     - Verify Alembic `upgrade head` and `downgrade base` -> `upgrade head` on clean SQLite test DB.
     - Verify idempotency replay returns identical response and body mismatch raises `409`; verify `inbox` unique constraint blocks duplicate `(consumer_name, event_id)`.
 
-- [ ] **T-1.3 — Dual Redis Layer (Cache & Control), ACL Namespaces & Graceful 503**
+- [x] **T-1.3 — Dual Redis Layer (Cache & Control), ACL Namespaces & Graceful 503**
   - **Stages:** `STAGE 07`
   - **Prerequisites:** `T-1.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
@@ -87,7 +87,7 @@
     - `.venv\Scripts\pytest.exe tests/unit/test_redis_dual.py -q` passes.
     - Verify stampede single-flight lock, atomic OTP single-winner under `asyncio.gather` concurrency (20 concurrent attempts -> exactly 1 success), namespace isolation between `app_a` and `app_b`, and `503` on Control outage while Cache outage falls back.
 
-- [ ] **T-1.4 — Docker, PgBouncer, Nginx, Monitoring & Backup Production Templates**
+- [x] **T-1.4 — Docker, PgBouncer, Nginx, Monitoring & Backup Production Templates**
   - **Stages:** `STAGE 02`, `STAGE 18` (infra templates), `STAGE 19` (infra templates)
   - **Prerequisites:** `T-1.1`
   - **Model Tier:** `inherit` | **Execution Mode:** Parallel (`Workspace: share`)
