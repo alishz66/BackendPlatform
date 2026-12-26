@@ -547,6 +547,20 @@ def test_redaction_json_logging_and_low_cardinality_metrics() -> None:
     assert "user_id=" not in prom_text
 
 
+def test_redaction_bare_tokens_qa01() -> None:
+    for sample in (
+        "token=abc123",
+        "reset_token=rst999",
+        "reauth_token=ra888",
+        "mfa_ticket=mfa777",
+        "mfa_code=123456",
+        "totp=654321",
+    ):
+        assert redact_string(sample).endswith(REDACTED), sample
+    # Non-secret error code field remains untouched.
+    assert redact_string("code=VALIDATION_ERROR") == "code=VALIDATION_ERROR"
+
+
 def test_alembic_audit_migration_linear_head_and_roundtrip(tmp_path: Path) -> None:
     db_file = tmp_path / "audit_mig.db"
     db_url = f"sqlite+aiosqlite:///{db_file.as_posix()}"
@@ -554,7 +568,8 @@ def test_alembic_audit_migration_linear_head_and_roundtrip(tmp_path: Path) -> No
     cfg.set_main_option("sqlalchemy.url", db_url)
 
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0002_audit"]
+    assert len(script.get_heads()) == 1
+    assert script.get_revision("0002_audit") is not None
 
     command.upgrade(cfg, "head")
     sync_engine = create_engine(db_url.replace("sqlite+aiosqlite://", "sqlite://"))

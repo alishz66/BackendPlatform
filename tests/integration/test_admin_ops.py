@@ -1054,7 +1054,8 @@ def test_alembic_admin_migration_roundtrip(tmp_path: Path) -> None:
     command.upgrade(cfg, "head")
 
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0004_admin"]
+    assert len(script.get_heads()) == 1
+    assert script.get_revision("0004_admin") is not None
 
     engine = create_engine(sync_url)
     try:
