@@ -1,0 +1,36 @@
+{
+  "epic": "backend-core-platform-v4",
+  "scope": "Release 1 (Waves 1-6: V4.0 Core + V4.1 File Manager + 6 Review Fixes + V5 High-ROI Tooling)",
+  "branch": "feat/backend-core-platform-v4",
+  "roadmapPath": "docs/BackendPlatform_Master_Roadmap.md",
+  "analysisPath": "docs/BackendPlatform_Architectural_Analysis.md",
+  "specChallengerVerdict": "SPEC_HARDENED (Round 2)",
+  "hitlDecisions": {
+    "scope": "release-1-waves-1-6",
+    "localRuntime": "python313-venv-dual-mode-sqlite-mocks",
+    "fileManagerSplit": "T-3.3a/T-3.3b/T-3.3c with sync AV cap + additive POST /files/{id}/confirm-async",
+    "latePaymentPolicy": "accept-as-paid-emit-payment.late_paid-and-nextpay-gt20m-manual_required",
+    "gitStrategy": "feature-branch-atomic-local-commits-no-autopush"
+  },
+  "activeTask": "T-1.1",
+  "completedTasks": [],
+  "pendingTasks": [
+    "T-1.1", "T-1.2", "T-1.3", "T-1.4",
+    "T-2.1", "T-2.2", "T-2.3",
+    "T-3.1", "T-3.2", "T-3.3a", "T-3.3b", "T-3.3c", "T-3.4", "T-3.5",
+    "T-4.1",
+    "T-5.1", "T-5.2", "T-5.3", "T-5.4", "T-5.5",
+    "T-6.1", "T-6.2", "T-6.3"
+  ],
+  "deferredTasks": [
+    "T-7.1", "T-7.2", "T-7.3a", "T-7.3b", "T-7.4",
+    "T-8.1", "T-8.2", "T-8.3", "T-8.4"
+  ],
+  "externalVerificationRequired": [
+    "live-postgresql-pgvector-rls-for-update-nulls-not-distinct",
+    "live-redis-dual-instance-acl-lua",
+    "live-docker-compose-nginx-pgbouncer-pgbackrest-pitr",
+    "live-s3-minio-clamav",
+    "live-smsir-smtp-zarinpal-zibal-nextpay-ai-providers"
+  ]
+}
