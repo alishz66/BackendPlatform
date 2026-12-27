@@ -16,6 +16,7 @@ __pycache__/
 *$py.class
 .venv/
 venv/
+.local_dev/
 build/
 *.egg-info/
 .pytest_cache/

@@ -10,6 +10,7 @@ param(
     [string]$BindHost = "127.0.0.1",
     [int]$Port = 8000,
     [string]$AppTarget = "core.main:create_app",
+    [switch]$FullDev,
     [switch]$NoFactory,
     [switch]$Reload,
     [switch]$CheckOnly
@@ -17,6 +18,10 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if ($FullDev) {
+    $AppTarget = "core.dev_runtime:create_local_dev_app"
+}
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PlatformDir = Split-Path -Parent $ScriptDir
@@ -50,6 +55,9 @@ if ($Reload) {
 }
 
 Write-Host "Starting Backend Core Platform at http://${BindHost}:${Port} (target: ${AppTarget})..."
+if ($FullDev) {
+    Write-Host "Swagger UI: http://${BindHost}:${Port}/docs"
+}
 Push-Location $RepoRoot
 try {
     & $VenvPython @UvicornArgs
