@@ -243,7 +243,7 @@ class MaxBodyBytesMiddleware:
             if not sent:
                 sent = True
                 return {"type": "http.request", "body": buffered, "more_body": False}
-            return {"type": "http.request", "body": b"", "more_body": False}
+            return await receive()
 
         await self.app(scope, replay_receive, send)
 

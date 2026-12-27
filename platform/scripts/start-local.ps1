@@ -56,7 +56,9 @@ if ($Reload) {
 
 Write-Host "Starting Backend Core Platform at http://${BindHost}:${Port} (target: ${AppTarget})..."
 if ($FullDev) {
+    Write-Host "Demo UI:    http://${BindHost}:${Port}/demo"
     Write-Host "Swagger UI: http://${BindHost}:${Port}/docs"
+    Write-Host "ReDoc:      http://${BindHost}:${Port}/redoc"
 }
 Push-Location $RepoRoot
 try {

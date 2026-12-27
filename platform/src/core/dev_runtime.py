@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import jwt
 from fastapi import FastAPI
 from pydantic import SecretStr
 
@@ -39,6 +40,7 @@ from cache.backends import InMemoryRedisBackend
 from cache.clients import RedisCacheClient, RedisControlClient
 from cache.namespace import KeyNamespace
 from configuration.settings import Settings
+from core.dev_ui import mount_dev_ui_and_helpers
 from core.main import create_app
 from database.flag_store import AsyncFeatureFlagRepository
 from database.idempotency import IdempotencyService
@@ -61,7 +63,14 @@ from platform_core.errors import StartupError, UnauthorizedError
 from platform_core.ports import HealthCheckResult
 from platform_db.base import Base
 from platform_db.engine import DatabaseConfig, DatabaseManager
-from platform_identity.jwt_keys import InvalidTokenError, JwtKeyManager, generate_rsa_keypair_pem
+from platform_identity.jwt_keys import (
+    ALLOWED_JWT_CLAIMS,
+    JWT_ALGORITHM,
+    InvalidTokenError,
+    JwtKeyManager,
+    _inspect_and_validate_header,
+    generate_rsa_keypair_pem,
+)
 from platform_identity.passwords import PasswordHasherService
 from platform_identity.tokens import TokenManager
 from platform_notifications.smsir import MockSmsAdapter
@@ -118,7 +127,9 @@ class _StaticHealthCheck:
 
 
 class _JwtMcpTokenVerifier:
-    """Verifies OAuth 2.1 Bearer JWTs for /mcp against the local RS256 JwtKeyManager."""
+    """Verifies OAuth 2.1 Bearer JWTs (including scope/scopes) for /mcp locally."""
+
+    _ALLOWED_CLAIMS: frozenset[str] = ALLOWED_JWT_CLAIMS | {"scope", "scopes"}
 
     def __init__(self, jwt_keys: JwtKeyManager) -> None:
         self._jwt_keys = jwt_keys
@@ -130,16 +141,36 @@ class _JwtMcpTokenVerifier:
         expected_audience: str,
     ) -> McpPrincipal:
         try:
-            claims: dict[str, Any] = self._jwt_keys.verify_access_token(
+            kid = _inspect_and_validate_header(token)
+            entry = self._jwt_keys._keys.get(kid)
+            if entry is None:
+                raise InvalidTokenError("Unknown JWT signing key.", code="TOKEN_INVALID")
+            claims: dict[str, Any] = jwt.decode(
                 token,
-                expected_audience=expected_audience,
+                entry.public_key_pem,
+                algorithms=[JWT_ALGORITHM],
+                audience=expected_audience,
+                issuer=self._jwt_keys.issuer,
+                leeway=self._jwt_keys.clock_skew_seconds,
+                options={
+                    "require": ["sub", "sid", "jti", "iss", "aud", "iat", "nbf", "exp", "typ"],
+                    "verify_signature": True,
+                    "verify_exp": True,
+                    "verify_nbf": True,
+                    "verify_iat": False,
+                    "verify_aud": True,
+                    "verify_iss": True,
+                },
             )
-        except InvalidTokenError as exc:
-            raise UnauthorizedError(str(exc), code=exc.code) from exc
+            if set(claims.keys()) - self._ALLOWED_CLAIMS:
+                raise InvalidTokenError("Unexpected claims present in MCP JWT.")
+        except (InvalidTokenError, jwt.PyJWTError) as exc:
+            code = exc.code if isinstance(exc, InvalidTokenError) else "TOKEN_INVALID"
+            raise UnauthorizedError(str(exc), code=code) from exc
 
         subject = str(claims.get("sub", ""))
         sid = claims.get("sid")
-        raw_scopes = claims.get("scope") or claims.get("scopes")
+        raw_scopes = claims.get("scopes") or claims.get("scope")
         return McpPrincipal(
             subject=subject,
             scopes=parse_scopes(raw_scopes),
@@ -418,6 +449,15 @@ def create_local_dev_app(
         redis_control=redis_control,
     )
     app.state.access_resolver = identity
+    mount_dev_ui_and_helpers(
+        app,
+        storage_adapter=storage_adapter,
+        storage_signing_secret=storage_signing_secret,
+        jwt_keys=jwt_keys,
+        clock=clock,
+        service_audience=identity.config.service_audience,
+        mcp_audience="mcp",
+    )
     return app
 
 

@@ -8,6 +8,12 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
+from fastapi.openapi.docs import (
+    get_redoc_html,
+    get_swagger_ui_html,
+    get_swagger_ui_oauth2_redirect_html,
+)
+from fastapi.responses import HTMLResponse
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -37,6 +43,28 @@ from security import (
 
 API_PREFIX = "/api/v1"
 logger = logging.getLogger("core.main")
+
+_SWAGGER_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; "
+    "font-src 'self' data: https://cdn.jsdelivr.net; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'"
+)
+_REDOC_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+    "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.jsdelivr.net; "
+    "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; "
+    "worker-src 'self' blob:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'"
+)
 
 
 class RequestIDAndMetricsMiddleware:
@@ -215,8 +243,6 @@ def create_app(
                 for hook in reversed(manifest.lifecycle_hooks.on_shutdown):
                     await hook()
 
-    docs_url = "/docs" if active_settings.docs_enabled else None
-    redoc_url = "/redoc" if active_settings.docs_enabled else None
     openapi_url = "/openapi.json" if active_settings.docs_enabled else None
 
     effective_trusted_proxy_ips: tuple[str, ...] = (
@@ -233,11 +259,37 @@ def create_app(
     app = FastAPI(
         title="Backend Core Platform",
         version="4.0.0",
-        docs_url=docs_url,
-        redoc_url=redoc_url,
+        docs_url=None,
+        redoc_url=None,
         openapi_url=openapi_url,
         lifespan=lifespan,
     )
+
+    if active_settings.docs_enabled:
+        @app.get("/docs", include_in_schema=False)
+        async def swagger_ui_html() -> HTMLResponse:
+            resp = get_swagger_ui_html(
+                openapi_url="/openapi.json",
+                title="Backend Core Platform - Swagger UI",
+                oauth2_redirect_url="/docs/oauth2-redirect",
+            )
+            resp.headers["Content-Security-Policy"] = _SWAGGER_CSP
+            return resp
+
+        @app.get("/docs/oauth2-redirect", include_in_schema=False)
+        async def swagger_ui_redirect() -> HTMLResponse:
+            resp = get_swagger_ui_oauth2_redirect_html()
+            resp.headers["Content-Security-Policy"] = _SWAGGER_CSP
+            return resp
+
+        @app.get("/redoc", include_in_schema=False)
+        async def redoc_html() -> HTMLResponse:
+            resp = get_redoc_html(
+                openapi_url="/openapi.json",
+                title="Backend Core Platform - ReDoc",
+            )
+            resp.headers["Content-Security-Policy"] = _REDOC_CSP
+            return resp
 
     app.state.settings = active_settings
     app.state.registry = active_registry

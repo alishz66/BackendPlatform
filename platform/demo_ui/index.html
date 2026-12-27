@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Backend Core Platform — کنسول دمو و تست زنده</title>
+  <link rel="stylesheet" href="/demo/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">BP</div>
+        <div class="brand-copy">
+          <strong>Backend Core</strong>
+          <span>V4.0 + V4.1 Local Dev</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="بخش‌های پلتفرم">
+        <button class="nav-item active" data-tab="overview">
+          <span class="nav-dot dot-emerald"></span>
+          <span>نمای کلی و سلامت</span>
+          <small>Health</small>
+        </button>
+        <button class="nav-item" data-tab="auth">
+          <span class="nav-dot dot-cyan"></span>
+          <span>احراز هویت و نشست‌ها</span>
+          <small>Identity</small>
+        </button>
+        <button class="nav-item" data-tab="files">
+          <span class="nav-dot dot-violet"></span>
+          <span>مدیریت فایل</span>
+          <small>Storage</small>
+        </button>
+        <button class="nav-item" data-tab="billing">
+          <span class="nav-dot dot-amber"></span>
+          <span>پرداخت‌ها و درگاه‌ها</span>
+          <small>Billing</small>
+        </button>
+        <button class="nav-item" data-tab="ai">
+          <span class="nav-dot dot-pink"></span>
+          <span>هوش مصنوعی و RAG</span>
+          <small>AI / KB</small>
+        </button>
+        <button class="nav-item" data-tab="realtime">
+          <span class="nav-dot dot-sky"></span>
+          <span>وب‌سوکت زنده</span>
+          <small>WSS</small>
+        </button>
+        <button class="nav-item" data-tab="mcp">
+          <span class="nav-dot dot-indigo"></span>
+          <span>ابزارهای MCP</span>
+          <small>10 Tools</small>
+        </button>
+        <button class="nav-item" data-tab="explorer">
+          <span class="nav-dot dot-slate"></span>
+          <span>کاوشگر کامل API</span>
+          <small id="nav-op-count">OpenAPI</small>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="env-badge">
+          <span class="pulse-dot" id="health-dot"></span>
+          <span id="health-label">در حال بررسی...</span>
+        </div>
+        <p class="env-note">حالت توسعه محلی (SQLite + Mock Adapters)</p>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="page-title">نمای کلی و سلامت پلتفرم</h1>
+          <span id="page-subtitle" class="muted">بررسی زنده سرویس‌ها، ماژول‌ها و قراردادهای OpenAPI</span>
+        </div>
+        <div class="topbar-actions">
+          <a class="chip-link" href="/docs" target="_blank" rel="noopener">Swagger UI</a>
+          <a class="chip-link" href="/redoc" target="_blank" rel="noopener">ReDoc</a>
+          <a class="chip-link" href="/openapi.json" target="_blank" rel="noopener">OpenAPI</a>
+          <div class="user-pill" id="user-pill">
+            <span id="user-status-text">وارد نشده</span>
+            <button class="icon-btn hidden" id="copy-token-btn" title="کپی Bearer Token">کپی توکن</button>
+            <button class="icon-btn danger hidden" id="topbar-logout-btn" title="خروج">خروج</button>
+          </div>
+          <button class="btn-secondary" id="theme-toggle" type="button">تم روشن</button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <section id="panel-overview" class="tab-panel active"></section>
+        <section id="panel-auth" class="tab-panel"></section>
+        <section id="panel-files" class="tab-panel"></section>
+        <section id="panel-billing" class="tab-panel"></section>
+        <section id="panel-ai" class="tab-panel"></section>
+        <section id="panel-realtime" class="tab-panel"></section>
+        <section id="panel-mcp" class="tab-panel"></section>
+        <section id="panel-explorer" class="tab-panel"></section>
+      </main>
+
+      <section class="console-drawer" id="console-drawer">
+        <div class="console-header">
+          <div class="console-title">
+            <span>کنسول زنده درخواست‌ها (Live API Console)</span>
+            <span class="badge badge-muted" id="console-count">0</span>
+          </div>
+          <div class="console-actions">
+            <button class="btn-ghost" id="console-clear-btn" type="button">پاک کردن</button>
+            <button class="btn-ghost" id="console-toggle-btn" type="button">بستن / باز کردن</button>
+          </div>
+        </div>
+        <div class="console-body" id="console-body">
+          <div class="console-list" id="console-list">
+            <div class="empty-hint">هنوز درخواستی ارسال نشده است.</div>
+          </div>
+          <div class="console-detail" id="console-detail">
+            <div class="detail-bar">
+              <span id="detail-meta" class="mono muted">یک درخواست را انتخاب کنید</span>
+              <button class="btn-ghost hidden" id="copy-ps-btn" type="button">کپی دستور PowerShell</button>
+            </div>
+            <pre class="json-view" id="detail-json">{}</pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="/demo/app.js"></script>
+  <script src="/demo/modules_core.js"></script>
+  <script src="/demo/modules_platform.js"></script>
+</body>
+</html>

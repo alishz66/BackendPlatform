@@ -25,6 +25,9 @@ remoteUrl: https://github.com/alishz66/BackendPlatform
 defaultBranch: main
 docsDir: docs
 adrDir: docs
+demoUiDir: platform/demo_ui
+devEntrypoint: core.dev_runtime:create_local_dev_app
+workspaceRules: AGENTS.md, .agents/rules/demo-ui-sync.md
 domainSkillsDir: .agents/skills
 ```
 
